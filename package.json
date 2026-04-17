@@ -1,0 +1,19 @@
+{
+  "name": "vault-organiser",
+  "version": "0.3.0",
+  "description": "Custom Obsidian plugin for sorting and folder icons",
+  "main": "main.js",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "node esbuild.config.mjs production"
+  },
+  "dependencies": {
+    "monkey-around": "^2.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.25.0",
+    "obsidian": "latest",
+    "typescript": "^5.0.0"
+  }
+}

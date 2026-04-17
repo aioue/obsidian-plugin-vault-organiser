@@ -1,0 +1,74 @@
+---
+description: Patterns for iterative debugging in Obsidian plugin development
+alwaysApply: true
+---
+
+# Debugging Workflow
+
+## Before writing any code, probe first
+
+When touching DOM or event behaviour, run a quick JS probe via DevTools to confirm the actual state before assuming. It costs one shell call and avoids wrong-assumption loops.
+
+```js
+// Confirm DOM selector works before putting it in CSS/TS
+document.querySelector('.my-selector')?.className
+getComputedStyle(el).display
+```
+
+## Confirm vault identity before any write operation
+
+```js
+app.vault.getName() // must return 'plugin-development' before vault.create/createFolder
+```
+
+## Event sequence for new-note flow
+
+When `file-explorer:new-file` runs, events fire in this order (all within ~50ms):
+
+```
+vault.on("create", "Untitled.md")          t=0ms
+workspace.on("file-open", "Untitled.md")   t=35ms  ← focus is on .inline-title here
+vault.on("rename", → "2026-04-06_Untitled.md")  t=47ms
+```
+
+After the rename, focus shifts from `.inline-title` to `div.cm-content` (editor body).
+
+## Probe focus state during interactions
+
+```js
+// Poll focus over time
+for (let i = 0; i < 10; i++) {
+  await new Promise(r => setTimeout(r, 50));
+  const a = document.activeElement;
+  console.log('[focus@'+(i*50)+'ms]', a?.tagName, a?.className?.slice(0,50));
+}
+```
+
+## Use the spy pattern to confirm event sequence
+
+```js
+const log = [];
+const rc = app.vault.on('create', f => log.push({t:'create', p:f.path, ts:Date.now()}));
+const rr = app.vault.on('rename', (f,o) => log.push({t:'rename', p:f.path, old:o, ts:Date.now()}));
+const ro = app.workspace.on('file-open', f => log.push({t:'open', p:f?.path, ts:Date.now()}));
+// ... trigger action ...
+await new Promise(r => setTimeout(r, 500));
+app.vault.offref(rc); app.vault.offref(rr); app.workspace.offref(ro);
+console.log(JSON.stringify(log.sort((a,b)=>a.ts-b.ts)));
+```
+
+## Check CSS is actually applied
+
+After deploying a CSS change, always verify the computed style is what you expect:
+
+```js
+const el = document.querySelector('.vault-organiser-divider-before');
+getComputedStyle(el).marginTop        // should not be '0px' if you set margin-top: auto
+getComputedStyle(el.parentElement).flexDirection  // should be 'column'
+```
+
+If a property shows the wrong value, the selector is wrong — not the property.
+
+## Avoid shell block_until_ms > 3000ms
+
+Set `block_until_ms: 3000` for all DevTools shell commands. They complete in ~1.5s; waiting longer just slows iteration. Use background + `Await` only for the log streamer.

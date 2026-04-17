@@ -1,0 +1,122 @@
+---
+description: Remote debugging Obsidian via Chrome DevTools Protocol
+alwaysApply: true
+---
+
+# Obsidian Remote Debugging
+
+## Launch with debug port
+
+```bash
+pkill -x Obsidian; sleep 1; open -a Obsidian --args --remote-debugging-port=9222
+```
+
+Wait ~4s, then verify: `curl -s http://localhost:9222/json/version`
+
+## Get the correct page ID
+
+```bash
+curl -s http://localhost:9222/json | python3 -c "
+import sys,json
+for p in json.load(sys.stdin):
+    print(p.get('id',''), '|', p.get('title','')[:60])
+"
+```
+
+There are multiple pages (DevTools UI, each vault window). Always pick the right vault by title. The test vault is titled `plugin-development`.
+
+## WebSocket log streamer
+
+Requires `ws` globally: `npm install -g ws`
+
+```bash
+export PATH="/opt/homebrew/bin:$PATH"
+export NODE_PATH="$(npm root -g)"
+node - <<'EOF'
+const WebSocket = require('ws');
+const ws = new WebSocket('ws://localhost:9222/devtools/page/<PAGE_ID>');
+let id = 1;
+ws.on('open', () => {
+  ws.send(JSON.stringify({ id: id++, method: 'Runtime.enable' }));
+  ws.send(JSON.stringify({ id: id++, method: 'Log.enable' }));
+  console.log('[connected]');
+});
+ws.on('message', (data) => {
+  const msg = JSON.parse(data.toString());
+  if (msg.method === 'Runtime.consoleAPICalled') {
+    const { type, args, timestamp } = msg.params;
+    const text = args.map(a => a.value ?? a.description ?? '').join(' ');
+    const t = new Date(timestamp).toISOString().slice(11,23);
+    process.stdout.write(`[${t}] [${type.toUpperCase()}] ${text}\n`);
+  }
+  if (msg.method === 'Runtime.exceptionThrown') {
+    const ex = msg.params.exceptionDetails;
+    process.stdout.write(`[EXCEPTION] ${ex.text} — ${ex.exception?.description ?? ''}\n`);
+  }
+});
+EOF
+```
+
+Background this as a shell job and read the terminal file to see logs.
+
+## Run JS in Obsidian (one-shot)
+
+```bash
+node - <<'EOF'
+const WebSocket = require('ws');
+const http = require('http');
+http.get('http://localhost:9222/json', res => {
+  let data = ''; res.on('data', d => data += d);
+  res.on('end', () => {
+    const page = JSON.parse(data).find(p => p.title?.includes('plugin-development'));
+    const ws = new WebSocket(page.webSocketDebuggerUrl);
+    let id = 1;
+    ws.on('open', () => {
+      ws.send(JSON.stringify({ id: id++, method: 'Runtime.enable' }));
+      ws.send(JSON.stringify({ id: id++, method: 'Runtime.evaluate', params: {
+        expression: `YOUR_JS_HERE`,
+        awaitPromise: true
+      }}));
+      setTimeout(() => ws.close(), 1500);
+    });
+    ws.on('message', d => {
+      const m = JSON.parse(d.toString());
+      if (m.method === 'Runtime.consoleAPICalled')
+        console.log(m.params.args.map(a => a.value ?? a.description ?? '').join(' '));
+    });
+    ws.on('close', () => process.exit(0));
+  });
+});
+EOF
+```
+
+## Useful JS snippets
+
+```js
+// Reload plugin
+await app.plugins.disablePlugin('vault-organiser');
+await app.plugins.enablePlugin('vault-organiser');
+
+// Trigger new note
+app.commands.executeCommandById('file-explorer:new-file');
+
+// List vault files
+JSON.stringify(app.vault.getFiles().map(f => f.path))
+
+// Check vault + plugins
+JSON.stringify({ vault: app.vault.getName(), plugins: Object.keys(app.plugins.plugins) })
+
+// Delete a file
+const f = app.vault.getAbstractFileByPath('path.md'); if (f) await app.vault.delete(f);
+
+// Create folder + file
+await app.vault.createFolder('myfolder');
+await app.vault.create('myfolder/test.md', '');
+```
+
+## Pitfalls
+
+- **Port closes when Obsidian restarts** — always check `curl .../version` before connecting
+- **Multiple vault windows** — page ID `01EB...` may be main vault, `BBD6...` test vault; always look up by title
+- **Stale console output** — the background log file accumulates from all prior sessions; read from a known offset or check timestamps
+- **`vault.create` targets the active vault** — if two vaults are open, JS runs in whichever page you connect to; verify with `app.vault.getName()`

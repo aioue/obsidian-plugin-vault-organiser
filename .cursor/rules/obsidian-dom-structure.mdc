@@ -1,0 +1,65 @@
+---
+description: Obsidian file explorer DOM structure for CSS and JS targeting
+alwaysApply: true
+---
+
+# File Explorer DOM Structure
+
+Confirmed structure for Obsidian 1.8.x / 1.12.x:
+
+```
+.nav-files-container                    overflow: hidden auto
+  └── DIV (no classes)                  items root — flex column, min-height: 100%
+        ├── DIV.tree-item.nav-folder    above-divider folder
+        ├── DIV.tree-item.nav-file      above-divider file
+        ├── ...
+        └── DIV.vo-below-divider-group  sticky wrapper (position: sticky; bottom: 0)
+              ├── ::before              divider line
+              ├── DIV.tree-item.nav-folder  below-divider folder
+              └── DIV.tree-item.nav-file    below-divider file
+```
+
+## Key selectors
+
+| Target | Selector |
+|--------|----------|
+| Items root (flex container for sorting) | `.nav-files-container > div` |
+| All root tree items | `.nav-files-container > div > .tree-item` |
+| Folder title element | `.nav-folder-title[data-path="EI"]` |
+| File title element | `.nav-file-title[data-path="foo.md"]` |
+| Collapse indicator (icon target) | `.nav-folder-title .nav-folder-collapse-indicator` |
+| Inline rename input | `.nav-file-title-content.is-being-renamed` (contenteditable div, not `<input>`) |
+
+## Pin-to-bottom pattern (sticky wrapper)
+
+Below-divider items are wrapped in `<div class="vo-below-divider-group">` and pinned to the bottom using a combination of flexbox and sticky positioning:
+
+```css
+.nav-files-container > div {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.vo-below-divider-group {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  background: var(--background-secondary);
+}
+```
+
+- `margin-top: auto` handles the short-content case (pushes wrapper to bottom via flexbox)
+- `position: sticky; bottom: 0` handles the overflow case (pins wrapper when scrolling)
+- `background: var(--background-secondary)` must match the sidebar background - NOT `--background-primary` which is lighter and creates a visible highlight
+- The divider line is drawn as `::before` on the wrapper
+
+Previous approaches that failed:
+- JS-measured spacer div: one-frame jump on expand/collapse (MutationObserver fires after paint)
+- `margin-top: auto` alone without flex column: no effect when items root height equals content height
+
+## Pitfalls
+
+- `.nav-files-container > div > div` is WRONG — there is only one anonymous div child, not two
+- The items root has **no CSS class** — cannot be targeted by class, only by position (`.nav-files-container > div`)
+- File explorer internal APIs (`startRenameFile`, `getSortedFolderItems`) are on the view object at `app.workspace.getLeavesOfType('file-explorer')[0].view`
+- Inline rename is a `contenteditable` div, not an `<input>` — use Selection API, not `.value`

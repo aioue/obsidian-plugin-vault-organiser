@@ -1,0 +1,234 @@
+/* ── Divider line ─────────────────────────────────────────────────────────── */
+
+/*
+ * The first below-divider item gets a horizontal rule drawn above it via
+ * ::before.  No layout tricks — just a visible separator in the list.
+ */
+.nav-files-container .vault-organiser-divider-before {
+  position: relative;
+  margin-top: 6px;
+  padding-top: 6px;
+}
+
+.nav-files-container .vault-organiser-divider-before::before {
+  content: "";
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 8px;
+  right: 8px;
+  height: 1px;
+  background: var(--background-modifier-border);
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+
+
+/* ── File-type icons (file-icons/vscode font set) ────────────────────────── */
+
+/*
+ * Each .nav-file-title.vo-file-icon gets a ::before glyph.
+ * The font, character, and colour are set as data attributes by fileicons.ts.
+ */
+
+/* Hide Obsidian's default file icon when we supply our own */
+.nav-file-title.vo-file-icon .nav-file-icon {
+  display: none;
+}
+
+.nav-file-title.vo-file-icon::before {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-right: 4px;
+  flex-shrink: 0;
+  font-size: 1em;
+  line-height: 1;
+}
+
+.nav-file-title.vo-file-icon[data-vo-fi-font="fi"]::before { font-family: "vo-fi"; content: var(--vo-fi-char); color: var(--vo-fi-color); }
+.nav-file-title.vo-file-icon[data-vo-fi-font="dv"]::before { font-family: "vo-dv"; content: var(--vo-fi-char); color: var(--vo-fi-color); }
+.nav-file-title.vo-file-icon[data-vo-fi-font="fa"]::before { font-family: "vo-fa"; content: var(--vo-fi-char); color: var(--vo-fi-color); }
+.nav-file-title.vo-file-icon[data-vo-fi-font="mf"]::before { font-family: "vo-mf"; content: var(--vo-fi-char); color: var(--vo-fi-color); }
+.nav-file-title.vo-file-icon[data-vo-fi-font="oc"]::before { font-family: "vo-oc"; content: var(--vo-fi-char); color: var(--vo-fi-color); }
+
+/* ── Custom folder icons ──────────────────────────────────────────────────── */
+
+/*
+ * When a folder has a custom icon we set a colour on the collapse indicator.
+ * Ensure it inherits through the SVG.
+ */
+.nav-folder-title.vault-organiser-custom-icon .nav-folder-collapse-indicator {
+  color: inherit;
+}
+
+.nav-folder-title.vault-organiser-custom-icon .nav-folder-collapse-indicator svg {
+  color: inherit;
+  stroke: currentColor;
+}
+
+/* ── Date labels in file tree ─────────────────────────────────────────────── */
+
+/*
+ * The date tag sits to the right of the filename, styled like Obsidian's
+ * built-in extension tag (.nav-file-tag).
+ */
+.vo-date-tag {
+  display: inline-block;
+  margin-left: auto;
+  padding: 0 4px;
+  font-size: var(--nav-item-tag-size, 9.5px);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border-radius: 2px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  /* Default / old years: match extension tag colour */
+  color: var(--nav-item-tag-color, var(--text-faint));
+  background: transparent;
+}
+
+.vo-date-tag--this-year {
+  color: var(--color-green, #4caf50);
+}
+
+.vo-date-tag--last-year {
+  color: var(--color-yellow, #e8a838);
+}
+
+/* Ensure the nav-file-title is a flex row so the tag floats right */
+.nav-file-title {
+  display: flex;
+  align-items: center;
+}
+
+/* Same for folder titles with date tags */
+.nav-folder-title {
+  display: flex;
+  align-items: center;
+}
+
+/* The title content should shrink/truncate to give the tag room */
+.nav-file-title .nav-file-title-content {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-folder-title .nav-folder-title-content {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Persistent path bar ──────────────────────────────────────────────────── */
+
+#vo-path-bar {
+  display: flex;
+  align-items: center;
+  padding: 2px 16px;
+  font-size: var(--font-smaller, 11px);
+  color: var(--text-normal);
+  background: var(--background-secondary, transparent);
+  border-bottom: 1px solid var(--background-modifier-border);
+  letter-spacing: 0.01em;
+  user-select: none;
+  cursor: default;
+  /* Sit flush below the view header */
+  position: relative;
+  z-index: 1;
+}
+
+
+
+/* ── Settings search ──────────────────────────────────────────────────────── */
+
+.settings-search-container {
+  border-bottom: 1px solid var(--background-modifier-border);
+  padding-bottom: 4px;
+  margin-bottom: 4px;
+}
+
+.settings-search-input {
+  padding: 6px 12px;
+}
+
+.settings-search-input .search-input-container {
+  width: 100%;
+}
+
+.settings-search-results-container {
+  padding: 12px 24px;
+}
+
+.settings-search-result-group {
+  margin-bottom: 12px;
+}
+
+.settings-search-result-group .setting-item-heading {
+  padding-bottom: 4px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  color: var(--text-muted);
+  font-size: var(--font-smaller);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* Flash animation when jumping to a result */
+@keyframes vo-setting-flash {
+  0%   { background: var(--interactive-accent); }
+  100% { background: transparent; }
+}
+
+.setting-item.is-flashing {
+  border-radius: 4px;
+  animation: vo-setting-flash 3s ease-out forwards;
+}
+
+/* Highlight active keyboard-selected result */
+.settings-search-results .setting-item.is-active {
+  background: var(--background-modifier-hover);
+  border-radius: 4px;
+}
+
+.vault-organiser-row {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+}
+
+.vault-organiser-row-sep {
+  display: none;
+}
+
+.vault-organiser-icon-preview {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-bottom: 6px;
+}
+
+.vault-organiser-json {
+  width: 100%;
+  font-family: var(--font-monospace);
+  font-size: var(--font-smaller);
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 4px;
+  padding: 8px;
+  resize: vertical;
+  box-sizing: border-box;
+}

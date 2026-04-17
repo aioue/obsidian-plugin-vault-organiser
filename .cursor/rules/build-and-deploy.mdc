@@ -1,0 +1,51 @@
+---
+description: Build, deploy, and test the vault-organiser plugin
+alwaysApply: true
+---
+
+# Build & Deploy
+
+```bash
+bash /Users/tom/src/github/obsidian-plugin-vault-organiser/deploy.sh
+```
+
+This runs `npm run build` (esbuild → CJS) then copies `main.js`, `manifest.json`, `styles.css` to both vaults.
+
+## Vault locations
+
+| Vault | Path | Plugin enabled? |
+|-------|------|----------------|
+| Main (notes) | `/Users/tom/notes/notes/.obsidian/plugins/vault-organiser/` | Yes + hot-reload |
+| Test | `/Users/tom/notes/plugin-development/.obsidian/plugins/vault-organiser/` | Yes + hot-reload |
+
+Both vaults have `.hotreload` sentinel files, so hot-reload picks up changes to `main.js` automatically.
+
+## Verify deploy
+
+```bash
+md5 /Users/tom/src/github/obsidian-plugin-vault-organiser/main.js \
+    "/Users/tom/notes/plugin-development/.obsidian/plugins/vault-organiser/main.js" \
+    "/Users/tom/notes/notes/.obsidian/plugins/vault-organiser/main.js"
+```
+
+All three hashes must match.
+
+## Reload plugin without restarting Obsidian
+
+```js
+await app.plugins.disablePlugin('vault-organiser');
+await app.plugins.enablePlugin('vault-organiser');
+```
+
+Run this via the DevTools JS evaluator (see `obsidian-devtools.mdc`).
+
+## Test vault settings
+
+Saved at `/Users/tom/notes/plugin-development/.obsidian/plugins/vault-organiser/data.json`.
+Edit directly if the in-app settings UI doesn't expose what you need.
+Obsidian hot-reloads the settings when the file changes.
+
+## Do not create files in the main (notes) vault during testing
+
+`vault.create()` and `vault.createFolder()` target whichever vault the JS runs in.
+Always confirm `app.vault.getName()` returns `plugin-development` before creating test files.
