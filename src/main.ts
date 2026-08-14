@@ -52,7 +52,7 @@ export default class VaultOrganiserPlugin extends Plugin {
       this.fileIconCleanup = installFileIconObserver(this);
     }
 
-    // New file ISO-date prefixer + cursor placement
+    // Create dated note command + inline-title focus
     installNewFilePrefixer(this);
 
     // New-note template (replaces Templater trigger-on-create)

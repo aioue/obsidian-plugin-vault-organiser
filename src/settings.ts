@@ -39,8 +39,8 @@ export class VaultOrganiserSettingTab extends PluginSettingTab {
             control: { type: "toggle", key: "focusExistingTab" },
           },
           {
-            name: "Auto date prefix on new notes",
-            desc: "Automatically prepend YYYY-MM-DD_ to the filename of every new .md note, and place the cursor at the end of the title line.",
+            name: "Dated notes as default",
+            desc: "When enabled, the standard \"Create new note\" commands create YYYY-MM-DD_.md with template and title focus instead of Untitled.",
             control: { type: "toggle", key: "autoDatePrefix" },
           },
           {
@@ -186,9 +186,9 @@ export class VaultOrganiserSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Auto date prefix on new notes")
+      .setName("Dated notes as default")
       .setDesc(
-        "Automatically prepend YYYY-MM-DD_ to the filename of every new .md note, and place the cursor at the end of the title line."
+        "When enabled, the standard \"Create new note\" commands create YYYY-MM-DD_.md with template and title focus instead of Untitled."
       )
       .addToggle((t) =>
         t.setValue(this.plugin.settings.autoDatePrefix).onChange(async (v) => {

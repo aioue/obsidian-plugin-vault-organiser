@@ -1,0 +1,9 @@
+# Obsidian vault roots to deploy vault-organiser into (one per line).
+# Copy this file to deploy-targets.local and edit for each machine.
+#
+# macOS home vault:
+/Users/tom/notes
+
+# Other machines: add your vault roots, e.g.:
+# /Users/tom/Library/Mobile Documents/iCloud~md~obsidian/Documents/notes
+# /Volumes/other-mac/notes

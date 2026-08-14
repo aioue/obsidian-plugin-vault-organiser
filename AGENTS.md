@@ -14,7 +14,8 @@ A custom Obsidian plugin that replaces `obsidian-custom-sort` and `Iconic`. Sour
 | `src/icons.ts` | DOM manipulation: folder icons (Lucide via `setIcon`) and divider sticky wrapper |
 | `src/settings.ts` | Settings tab UI and declarative settings definitions |
 | `src/focus.ts` | "Focus existing tab" — monkey-patches `workspace.openLinkText` |
-| `src/newfile.ts` | Auto date-prefix on new notes + inline-title focus + selection |
+| `src/newfile.ts` | Create dated note command + inline-title focus |
+| `src/newfile-logic.ts` | Pure helpers for dated paths (unit-tested) |
 | `src/notetemplate.ts` | Apply `templates/note.md` to new empty notes (replaced Templater) |
 | `src/pathhistory.ts` | Append previous paths to `path-history` frontmatter on rename/move |
 | `src/datelabels.ts` | Tree date labels — strips `YYYY-MM-DD_` from display, shows coloured date tag |
@@ -56,9 +57,15 @@ cd /Users/tom/src/github/obsidian-plugin-vault-organiser
 bash deploy.sh
 ```
 
-Copies `main.js`, `manifest.json`, `styles.css` to:
-- `~/notes/.obsidian/plugins/vault-organiser/` (main vault — **enabled**, has `hot-reload`)
-- `~/notes/notes/.obsidian/plugins/vault-organiser/` (legacy nested config — remove when `notes/.obsidian` is retired)
+Copies `main.js`, `manifest.json`, `styles.css` to vault plugin dirs via `deploy.sh`.
+
+```bash
+cd /Users/tom/src/github/obsidian-plugin-vault-organiser
+cp deploy-targets.example deploy-targets.local   # once per machine
+bash deploy.sh                                   # or: ./deploy.sh /path/to/vault-root
+```
+
+`deploy-targets.local` is gitignored. Each line is an Obsidian **vault root** (directory containing `.obsidian/`). Also accepts CLI args or `OBSIDIAN_VAULT_ROOT`.
 
 **Always do a full Obsidian restart after changes to sort/icon logic** to avoid stale hot-reload handler accumulation. CSS-only changes are safe to pick up with Cmd+R.
 

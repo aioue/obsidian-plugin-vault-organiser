@@ -322,8 +322,8 @@ var VaultOrganiserSettingTab = class extends import_obsidian4.PluginSettingTab {
             control: { type: "toggle", key: "focusExistingTab" }
           },
           {
-            name: "Auto date prefix on new notes",
-            desc: "Automatically prepend YYYY-MM-DD_ to the filename of every new .md note, and place the cursor at the end of the title line.",
+            name: "Dated notes as default",
+            desc: 'When enabled, the standard "Create new note" commands create YYYY-MM-DD_.md with template and title focus instead of Untitled.',
             control: { type: "toggle", key: "autoDatePrefix" }
           },
           {
@@ -456,8 +456,8 @@ var VaultOrganiserSettingTab = class extends import_obsidian4.PluginSettingTab {
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian4.Setting(containerEl).setName("Auto date prefix on new notes").setDesc(
-      "Automatically prepend YYYY-MM-DD_ to the filename of every new .md note, and place the cursor at the end of the title line."
+    new import_obsidian4.Setting(containerEl).setName("Dated notes as default").setDesc(
+      'When enabled, the standard "Create new note" commands create YYYY-MM-DD_.md with template and title focus instead of Untitled.'
     ).addToggle(
       (t) => t.setValue(this.plugin.settings.autoDatePrefix).onChange(async (v) => {
         this.plugin.settings.autoDatePrefix = v;
@@ -881,17 +881,24 @@ var import_obsidian7 = require("obsidian");
 
 // src/notetemplate.ts
 var import_obsidian6 = require("obsidian");
+
+// src/notetemplate-logic.ts
+var ALWAYS_EXCLUDED_FOLDERS = /* @__PURE__ */ new Set(["templates"]);
+function shouldSkipFolderForNewNoteAutomation(folderName, excludeFolders = ["scratch"]) {
+  if (ALWAYS_EXCLUDED_FOLDERS.has(folderName)) return true;
+  return new Set(excludeFolders).has(folderName);
+}
+
+// src/notetemplate.ts
 var TEMPLATER_DATE_RE = /<%\s*tp\.date\.now\(["']([^"']+)["']\)\s*%>/g;
 var TEMPLATER_CURSOR_RE = /<%\s*tp\.file\.cursor\([^)]*\)\s*%>\n?/g;
 var DATE_NOW_RE = /date\.now\(["']([^"']+)["']\)/g;
-var ALWAYS_EXCLUDED_FOLDERS = /* @__PURE__ */ new Set(["templates"]);
 function shouldSkipNewNoteAutomationForFolder(plugin, folder) {
   var _a;
-  if (ALWAYS_EXCLUDED_FOLDERS.has(folder.name)) return true;
-  const excluded = new Set(
+  return shouldSkipFolderForNewNoteAutomation(
+    folder.name,
     (_a = plugin.settings.autoDatePrefixExcludeFolders) != null ? _a : ["scratch"]
   );
-  return excluded.has(folder.name);
 }
 function shouldSkipNewNoteAutomation(plugin, file) {
   if (file.extension !== "md") return true;
@@ -958,49 +965,73 @@ function installNoteTemplate(plugin) {
   );
 }
 
-// src/newfile.ts
-var DATE_PREFIX_RE = /^\d{4}-\d{2}-\d{2}_/;
+// src/newfile-logic.ts
 var UNTITLED_BASENAME_RE = /^Untitled(\s+\d+)?$/;
-var originalNewFileCallback;
-function buildDatedNoteBasename(existingBasename) {
-  const datePrefix = (0, import_obsidian7.moment)().format("YYYY-MM-DD") + "_";
+function buildDatedNoteBasename(existingBasename, datePrefix) {
+  const prefix = datePrefix != null ? datePrefix : formatDatePrefix(/* @__PURE__ */ new Date());
   if (!existingBasename || UNTITLED_BASENAME_RE.test(existingBasename)) {
-    return datePrefix;
+    return prefix;
   }
-  return datePrefix + existingBasename;
+  return prefix + existingBasename;
 }
-function allocateDatedPath(plugin, folder, basename) {
-  const datedBasename = buildDatedNoteBasename(basename);
-  const dir = folder.path && folder.path !== "/" ? `${folder.path}/` : "";
-  let path = `${dir}${datedBasename}.md`;
+function formatDatePrefix(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}_`;
+}
+function resolveUniqueDatedPath(dir, datedBasename, exists) {
+  const normalizedDir = dir && dir !== "/" ? dir.endsWith("/") ? dir : `${dir}/` : "";
+  let path = `${normalizedDir}${datedBasename}.md`;
   let counter = 1;
-  while (plugin.app.vault.getAbstractFileByPath(path)) {
-    path = `${dir}${datedBasename} ${counter}.md`;
+  while (exists(path)) {
+    path = `${normalizedDir}${datedBasename} ${counter}.md`;
     counter++;
   }
   return path;
 }
-async function applyDatePrefix(plugin, file) {
-  var _a, _b, _c;
-  if (file.extension !== "md") return null;
-  if (DATE_PREFIX_RE.test(file.basename)) return null;
-  if (shouldSkipNewNoteAutomation(plugin, file)) return null;
-  const newBasename = buildDatedNoteBasename(file.basename);
-  const parentPath = (_b = (_a = file.parent) == null ? void 0 : _a.path) != null ? _b : "";
-  const dir = parentPath && parentPath !== "/" ? `${parentPath}/` : "";
-  let newPath = `${dir}${newBasename}.md`;
-  let counter = 1;
-  while (plugin.app.vault.getAbstractFileByPath(newPath)) {
-    newPath = `${dir}${newBasename} ${counter}.md`;
-    counter++;
-  }
-  try {
-    await plugin.app.fileManager.renameFile(file, newPath);
-    return (_c = plugin.app.vault.getFileByPath(newPath)) != null ? _c : null;
-  } catch (e) {
-    console.warn("[vault-organiser] date-prefix rename failed:", e);
-    return null;
-  }
+function isUntitledBasename(basename) {
+  return UNTITLED_BASENAME_RE.test(basename);
+}
+function shouldInterceptNewMarkdownBasename(filename) {
+  if (!filename) return true;
+  const basename = filename.replace(/\.md$/i, "");
+  return isUntitledBasename(basename);
+}
+var CREATE_DATED_NOTE_COMMAND = "vault-organiser:create-dated-note";
+
+// src/newfile.ts
+var DATE_PREFIX_RE = /^\d{4}-\d{2}-\d{2}_/;
+var PATCHED_COMMANDS = [
+  "file-explorer:new-file",
+  "file-explorer:new-file-in-new-pane"
+];
+var originalCallbacks = /* @__PURE__ */ new Map();
+var originalCheckCallbacks = /* @__PURE__ */ new Map();
+function allocateDatedPath(plugin, folder, basename) {
+  const datedBasename = buildDatedNoteBasename(basename, formatDatePrefix(/* @__PURE__ */ new Date()));
+  const dir = folder.path && folder.path !== "/" ? folder.path : "";
+  return resolveUniqueDatedPath(
+    dir,
+    datedBasename,
+    (path) => Boolean(plugin.app.vault.getAbstractFileByPath(path))
+  );
+}
+function resolveDatedBasenameInFolder(plugin, folder, filename) {
+  const fullPath = allocateDatedPath(plugin, folder, filename == null ? void 0 : filename.replace(/\.md$/i, ""));
+  const leaf = fullPath.includes("/") ? fullPath.slice(fullPath.lastIndexOf("/") + 1) : fullPath;
+  return leaf.replace(/\.md$/i, "");
+}
+function folderForMarkdownPath(plugin, path) {
+  const segments = path.split("/");
+  segments.pop();
+  const parentPath = segments.join("/");
+  if (!parentPath) return plugin.app.vault.getRoot();
+  return plugin.app.vault.getFolderByPath(parentPath);
+}
+async function datedMarkdownContents(plugin, folder, contents) {
+  if (contents !== void 0 && contents.length > 0) return contents;
+  return getInitialNoteContent(plugin, folder);
 }
 function findMarkdownViewForPath(plugin, filePath) {
   let found = null;
@@ -1082,68 +1113,185 @@ function focusInlineTitleAfterPrefix(plugin, file) {
   };
   requestAnimationFrame(() => requestAnimationFrame(tryFocus));
 }
-async function createDatedNote(plugin) {
+var pendingCreates = /* @__PURE__ */ new Set();
+function trackPendingCreate(filePath) {
+  pendingCreates.add(filePath);
+  setTimeout(() => pendingCreates.delete(filePath), 1e4);
+}
+function scheduleTitleFocus(plugin, file) {
+  trackPendingCreate(file.path);
+  focusInlineTitleAfterPrefix(plugin, file);
+}
+async function createDatedNote(plugin, openInNewPane = false) {
   var _a;
   const activeFile = plugin.app.workspace.getActiveFile();
   const parent = plugin.app.fileManager.getNewFileParent((_a = activeFile == null ? void 0 : activeFile.path) != null ? _a : "");
   if (shouldSkipNewNoteAutomationForFolder(plugin, parent)) {
-    originalNewFileCallback == null ? void 0 : originalNewFileCallback();
-    return;
+    return false;
   }
   const path = allocateDatedPath(plugin, parent);
   const content = await getInitialNoteContent(plugin, parent);
   const file = await plugin.app.vault.create(path, content);
-  pendingCreates.add(file.path);
-  setTimeout(() => pendingCreates.delete(file.path), 1e4);
-  await plugin.app.workspace.getLeaf(false).openFile(file);
+  const leaf = plugin.app.workspace.getLeaf(openInNewPane);
+  await leaf.openFile(file, { eState: { rename: "all" } });
+  scheduleTitleFocus(plugin, file);
+  return true;
 }
-function patchNewFileCommand(plugin) {
-  const cmd = plugin.app.commands.commands["file-explorer:new-file"];
-  if (!(cmd == null ? void 0 : cmd.callback) || originalNewFileCallback) return;
-  originalNewFileCallback = cmd.callback;
-  cmd.callback = () => {
+function runOriginalNewFile(commandId) {
+  var _a;
+  const check = originalCheckCallbacks.get(commandId);
+  if (check) {
+    check(false);
+    return;
+  }
+  (_a = originalCallbacks.get(commandId)) == null ? void 0 : _a();
+}
+function patchCommand(plugin, commandId) {
+  const cmd = plugin.app.commands.commands[commandId];
+  if (!cmd) return false;
+  const openInNewPane = commandId === "file-explorer:new-file-in-new-pane";
+  const runDatedOrOriginal = () => {
     if (!plugin.settings.autoDatePrefix) {
-      originalNewFileCallback == null ? void 0 : originalNewFileCallback();
+      runOriginalNewFile(commandId);
       return;
     }
-    void createDatedNote(plugin);
+    void createDatedNote(plugin, openInNewPane).then((created) => {
+      if (!created) runOriginalNewFile(commandId);
+    });
   };
-}
-function restoreNewFileCommand(app) {
-  const cmd = app.commands.commands["file-explorer:new-file"];
-  if (cmd && originalNewFileCallback) {
-    cmd.callback = originalNewFileCallback;
-    originalNewFileCallback = void 0;
+  if (cmd.callback && !originalCallbacks.has(commandId)) {
+    originalCallbacks.set(commandId, cmd.callback);
+    cmd.callback = runDatedOrOriginal;
+    return true;
   }
-}
-var pendingCreates = /* @__PURE__ */ new Set();
-function installNewFilePrefixer(plugin) {
-  patchNewFileCommand(plugin);
-  plugin.register(() => restoreNewFileCommand(plugin.app));
-  plugin.registerEvent(
-    plugin.app.vault.on("create", async (abstractFile) => {
-      if (!plugin.settings.autoDatePrefix) return;
-      if (!(abstractFile instanceof import_obsidian7.TFile)) return;
-      if (abstractFile.extension !== "md") return;
-      if (DATE_PREFIX_RE.test(abstractFile.basename)) return;
-      if (shouldSkipNewNoteAutomation(plugin, abstractFile)) return;
-      if (!UNTITLED_BASENAME_RE.test(abstractFile.basename)) return;
-      pendingCreates.add(abstractFile.path);
-      setTimeout(() => pendingCreates.delete(abstractFile.path), 1e4);
-      const renamed = await applyDatePrefix(plugin, abstractFile);
-      if (renamed) {
-        pendingCreates.delete(abstractFile.path);
-        pendingCreates.add(renamed.path);
-        setTimeout(() => pendingCreates.delete(renamed.path), 1e4);
+  if (cmd.checkCallback && !originalCheckCallbacks.has(commandId)) {
+    const original = cmd.checkCallback;
+    originalCheckCallbacks.set(commandId, original);
+    cmd.checkCallback = (checking) => {
+      var _a;
+      if (checking) {
+        return (_a = original(checking)) != null ? _a : true;
       }
-    })
-  );
+      if (!plugin.settings.autoDatePrefix) {
+        return original(false);
+      }
+      void createDatedNote(plugin, openInNewPane).then((created) => {
+        if (!created) original(false);
+      });
+      return true;
+    };
+    return true;
+  }
+  return originalCallbacks.has(commandId) || originalCheckCallbacks.has(commandId);
+}
+function patchNewFileCommands(plugin) {
+  let patched = 0;
+  for (const commandId of PATCHED_COMMANDS) {
+    if (patchCommand(plugin, commandId)) patched++;
+  }
+  return patched;
+}
+function restoreNewFileCommands(app) {
+  for (const [commandId, callback] of originalCallbacks.entries()) {
+    const cmd = app.commands.commands[commandId];
+    if (cmd) cmd.callback = callback;
+  }
+  for (const [commandId, checkCallback] of originalCheckCallbacks.entries()) {
+    const cmd = app.commands.commands[commandId];
+    if (cmd) cmd.checkCallback = checkCallback;
+  }
+  originalCallbacks.clear();
+  originalCheckCallbacks.clear();
+}
+function scheduleNewFileCommandPatch(plugin) {
+  const tryPatch = () => patchNewFileCommands(plugin);
+  tryPatch();
+  plugin.app.workspace.onLayoutReady(() => {
+    if (tryPatch() < PATCHED_COMMANDS.length) {
+      window.setTimeout(() => tryPatch(), 500);
+    }
+  });
+}
+function installFileManagerCreatePatch(plugin) {
+  const proto = import_obsidian7.FileManager.prototype;
+  const patches = {
+    createNewFile(original) {
+      return async function(location, filename, extension, contents) {
+        const ext = extension != null ? extension : "md";
+        if (plugin.settings.autoDatePrefix && ext === "md" && shouldInterceptNewMarkdownBasename(filename)) {
+          const folder = location != null ? location : plugin.app.vault.getRoot();
+          if (!shouldSkipNewNoteAutomationForFolder(plugin, folder)) {
+            const datedBasename = resolveDatedBasenameInFolder(plugin, folder, filename);
+            const body = await datedMarkdownContents(plugin, folder, contents);
+            const file = await original.call(this, folder, datedBasename, ext, body);
+            trackPendingCreate(file.path);
+            return file;
+          }
+        }
+        return original.call(this, location, filename, extension, contents);
+      };
+    }
+  };
+  if (typeof proto.createNewMarkdownFile === "function") {
+    patches.createNewMarkdownFile = function(original) {
+      return async function(location, filename, contents) {
+        if (plugin.settings.autoDatePrefix && shouldInterceptNewMarkdownBasename(filename)) {
+          if (!shouldSkipNewNoteAutomationForFolder(plugin, location)) {
+            const datedBasename = resolveDatedBasenameInFolder(plugin, location, filename);
+            const mdName = datedBasename.endsWith(".md") ? datedBasename : `${datedBasename}.md`;
+            const body = await datedMarkdownContents(plugin, location, contents);
+            const file = await original.call(this, location, mdName, body);
+            trackPendingCreate(file.path);
+            return file;
+          }
+        }
+        return original.call(this, location, filename, contents);
+      };
+    };
+  }
+  if (typeof proto.createAndOpenMarkdownFile === "function") {
+    patches.createAndOpenMarkdownFile = function(original) {
+      return async function(path, location) {
+        var _a, _b;
+        let datedPath = null;
+        if (plugin.settings.autoDatePrefix && /\.md$/i.test(path)) {
+          const basename = (_b = (_a = path.split("/").pop()) == null ? void 0 : _a.replace(/\.md$/i, "")) != null ? _b : "";
+          if (shouldInterceptNewMarkdownBasename(basename)) {
+            const folder = folderForMarkdownPath(plugin, path);
+            if (folder && !shouldSkipNewNoteAutomationForFolder(plugin, folder)) {
+              datedPath = allocateDatedPath(plugin, folder);
+              path = datedPath;
+            }
+          }
+        }
+        await original.call(this, path, location);
+        if (datedPath) {
+          const file = plugin.app.vault.getFileByPath(datedPath);
+          if (file) scheduleTitleFocus(plugin, file);
+        }
+      };
+    };
+  }
+  return around(proto, patches);
+}
+function installNewFilePrefixer(plugin) {
+  plugin.register(installFileManagerCreatePatch(plugin));
+  scheduleNewFileCommandPatch(plugin);
+  plugin.register(() => restoreNewFileCommands(plugin.app));
+  plugin.addCommand({
+    id: CREATE_DATED_NOTE_COMMAND.replace("vault-organiser:", ""),
+    name: "Create dated note",
+    callback: () => {
+      if (!plugin.settings.autoDatePrefix) return;
+      void createDatedNote(plugin, false);
+    }
+  });
   plugin.registerEvent(
-    plugin.app.workspace.on("file-open", async (file) => {
+    plugin.app.workspace.on("file-open", (file) => {
       if (!file) return;
       if (!pendingCreates.has(file.path)) return;
-      pendingCreates.delete(file.path);
       if (!DATE_PREFIX_RE.test(file.basename)) return;
+      pendingCreates.delete(file.path);
       focusInlineTitleAfterPrefix(plugin, file);
     })
   );

@@ -8,26 +8,24 @@
 
 import { moment, TFile, TFolder } from "obsidian";
 import { IVaultOrganiserPlugin } from "./types";
+import {
+  shouldSkipFolderForNewNoteAutomation,
+} from "./notetemplate-logic";
 
 const TEMPLATER_DATE_RE = /<%\s*tp\.date\.now\(["']([^"']+)["']\)\s*%>/g;
 const TEMPLATER_CURSOR_RE = /<%\s*tp\.file\.cursor\([^)]*\)\s*%>\n?/g;
 /** Plain date.now("FORMAT") in templates - expanded via Obsidian's moment export. */
 const DATE_NOW_RE = /date\.now\(["']([^"']+)["']\)/g;
 
-const ALWAYS_EXCLUDED_FOLDERS = new Set(["templates"]);
-
 export function shouldSkipNewNoteAutomationForFolder(
   plugin: IVaultOrganiserPlugin,
   folder: TFolder
 ): boolean {
-  if (ALWAYS_EXCLUDED_FOLDERS.has(folder.name)) return true;
-
-  const excluded = new Set(
+  return shouldSkipFolderForNewNoteAutomation(
+    folder.name,
     plugin.settings.autoDatePrefixExcludeFolders ?? ["scratch"]
   );
-  return excluded.has(folder.name);
 }
-
 export function shouldSkipNewNoteAutomation(
   plugin: IVaultOrganiserPlugin,
   file: TFile
