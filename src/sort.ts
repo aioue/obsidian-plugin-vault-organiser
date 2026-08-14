@@ -68,10 +68,7 @@ export interface SortResult {
  * should have a visual divider rendered above them.  No sentinel objects are
  * returned — the caller passes only real TAbstractFile wrappers to Obsidian.
  */
-export function sortFolder(
-  folder: TFolder,
-  settings: PluginSettings
-): SortResult {
+export function sortFolder(folder: TFolder, settings: PluginSettings): SortResult {
   const folderPath = folder.isRoot() ? "/" : folder.path;
   const config: FolderSortConfig =
     settings.sort[folderPath] ??
@@ -79,7 +76,7 @@ export function sortFolder(
     settings.sort["*"] ??
     {};
 
-  const children = folder.children.slice();
+  const children = folder.children;
 
   // ── Partition into pinFirst / pinLast / belowDivider / main ──────────────
 

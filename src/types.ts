@@ -107,6 +107,21 @@ export interface PluginSettings {
 
   /** When true, also show an icon for markdown files in the file tree. */
   showMarkdownIcon: boolean;
+
+  /**
+   * When true, apply noteTemplatePath to new empty .md files (replaces Templater).
+   * See AGENTS.md - consider Templater again for folder/regex templates or scripts.
+   */
+  applyNoteTemplate: boolean;
+
+  /** Vault path to the new-note template file (e.g. templates/note.md). */
+  noteTemplatePath: string;
+
+  /** When true, append the previous path to frontmatter on rename/move. */
+  trackPathHistory: boolean;
+
+  /** Maximum path-history entries kept per note (oldest dropped first). */
+  pathHistoryMaxEntries: number;
 }
 
 export const DEFAULT_SETTINGS: PluginSettings = {
@@ -131,4 +146,8 @@ export const DEFAULT_SETTINGS: PluginSettings = {
   showPathBar: true,
   showFileIcons: true,
   showMarkdownIcon: true,
+  applyNoteTemplate: true,
+  noteTemplatePath: "templates/note.md",
+  trackPathHistory: true,
+  pathHistoryMaxEntries: 50,
 };

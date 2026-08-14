@@ -1,4 +1,12 @@
-import { App, ButtonComponent, Notice, PluginSettingTab, setIcon, Setting, TextComponent } from "obsidian";
+import {
+  App,
+  ButtonComponent,
+  Notice,
+  PluginSettingTab,
+  setIcon,
+  Setting,
+  SettingDefinitionItem,
+} from "obsidian";
 import { FolderIconConfig, FolderSortConfig, IVaultOrganiserPlugin, SortOrder } from "./types";
 import { refreshAllPathBars } from "./pathbar";
 
@@ -19,13 +27,149 @@ export class VaultOrganiserSettingTab extends PluginSettingTab {
     this.plugin = plugin;
   }
 
+  getSettingDefinitions(): SettingDefinitionItem[] {
+    return [
+      {
+        type: "group",
+        heading: "Features",
+        items: [
+          {
+            name: "Focus existing tab",
+            desc: "When opening a file that is already open in a tab, switch to that tab instead of opening a duplicate.",
+            control: { type: "toggle", key: "focusExistingTab" },
+          },
+          {
+            name: "Auto date prefix on new notes",
+            desc: "Automatically prepend YYYY-MM-DD_ to the filename of every new .md note, and place the cursor at the end of the title line.",
+            control: { type: "toggle", key: "autoDatePrefix" },
+          },
+          {
+            name: "Apply note template on creation",
+            desc: "Fill new empty .md files from the template below (replaces Templater). Skips scratch, templates, and date-prefix excluded folders.",
+            control: { type: "toggle", key: "applyNoteTemplate" },
+          },
+          {
+            name: "Note template path",
+            desc: "Vault path to the template file applied to new empty notes (e.g. templates/note.md). Use date.now(\"FORMAT\") for timestamps.",
+            control: {
+              type: "text",
+              key: "noteTemplatePath",
+              placeholder: "templates/note.md",
+            },
+          },
+          {
+            name: "Track path history",
+            desc: "On rename or move, append the previous vault path and timestamp to a path-history list in frontmatter.",
+            control: { type: "toggle", key: "trackPathHistory" },
+          },
+          {
+            name: "Path history max entries",
+            desc: "Maximum path-history entries kept per note. Oldest entries are dropped when exceeded.",
+            control: {
+              type: "number",
+              key: "pathHistoryMaxEntries",
+              min: 1,
+              max: 500,
+              defaultValue: 50,
+            },
+            visible: () => this.plugin.settings.trackPathHistory,
+          },
+          {
+            name: "Date prefix - excluded folders",
+            desc: "Comma-separated folder names where the auto date prefix is skipped (e.g. folders handled by zk-prefixer).",
+            render: (setting) => {
+              setting.addText((t) =>
+                t
+                  .setValue((this.plugin.settings.autoDatePrefixExcludeFolders ?? []).join(", "))
+                  .onChange(async (v) => {
+                    this.plugin.settings.autoDatePrefixExcludeFolders = v
+                      .split(",")
+                      .map((s) => s.trim())
+                      .filter(Boolean);
+                    await this.plugin.saveSettings();
+                  })
+              );
+            },
+          },
+          {
+            name: "Date labels in file tree",
+            desc: "For dated notes (YYYY-MM-DD_ prefix), strip the prefix from the display name and show the date as a right-aligned tag. Green = this year, yellow = last year, grey = older.",
+            control: { type: "toggle", key: "showDateLabels" },
+          },
+          {
+            name: "Persistent path bar",
+            desc: "Show a permanent breadcrumb bar (Folder / Title) below the view header in the editor. Right-click the bar to hide it; re-enable from the tab's … menu.",
+            control: { type: "toggle", key: "showPathBar" },
+          },
+          {
+            name: "File-type icons",
+            desc: "Show file-type icons for non-markdown files in the file tree (uses the file-icons/vscode icon set).",
+            control: { type: "toggle", key: "showFileIcons" },
+          },
+          {
+            name: "Markdown file icon",
+            desc: "Also show a document icon next to markdown (.md) files in the file tree.",
+            control: { type: "toggle", key: "showMarkdownIcon" },
+          },
+        ],
+      },
+      {
+        type: "group",
+        heading: "Sort rules",
+        items: [
+          {
+            name: "Sort rules",
+            desc: 'Configure sort order per folder. Use "/" for the vault root and "*" as the default for all other folders.',
+            render: (_setting, group) => {
+              this.renderSortSection(group.listEl);
+            },
+          },
+        ],
+      },
+      {
+        type: "group",
+        heading: "Folder icons",
+        items: [
+          {
+            name: "Folder icons",
+            desc: "Apply a Lucide icon and/or colour to a folder by name or path. Icon names from lucide.dev.",
+            render: (_setting, group) => {
+              this.renderIconSection(group.listEl);
+            },
+          },
+        ],
+      },
+      {
+        type: "group",
+        heading: "Raw JSON",
+        items: [
+          {
+            name: "Raw JSON",
+            desc: "Advanced: edit the full settings JSON directly. Changes take effect on save.",
+            render: (_setting, group) => {
+              this.renderJsonSection(group.listEl);
+            },
+          },
+        ],
+      },
+    ];
+  }
+
+  getControlValue(key: string): unknown {
+    return (this.plugin.settings as Record<string, unknown>)[key];
+  }
+
+  async setControlValue(key: string, value: unknown): Promise<void> {
+    (this.plugin.settings as Record<string, unknown>)[key] = value;
+    await this.plugin.saveSettings();
+    this.onSettingChanged(key);
+  }
+
   display(): void {
     const { containerEl } = this;
     containerEl.empty();
 
     containerEl.createEl("h2", { text: "Vault Organiser" });
-
-    // ── General features ──────────────────────────────────────────────────────
 
     containerEl.createEl("h3", { text: "Features" });
 
@@ -54,7 +198,62 @@ export class VaultOrganiserSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Date prefix — excluded folders")
+      .setName("Apply note template on creation")
+      .setDesc(
+        "Fill new empty .md files from the template below (replaces Templater). Skips scratch, templates, and date-prefix excluded folders."
+      )
+      .addToggle((t) =>
+        t.setValue(this.plugin.settings.applyNoteTemplate).onChange(async (v) => {
+          this.plugin.settings.applyNoteTemplate = v;
+          await this.plugin.saveSettings();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName("Note template path")
+      .setDesc(
+        "Vault path to the template file applied to new empty notes (e.g. templates/note.md). Use date.now(\"FORMAT\") for timestamps."
+      )
+      .addText((t) =>
+        t
+          .setValue(this.plugin.settings.noteTemplatePath)
+          .setPlaceholder("templates/note.md")
+          .onChange(async (v) => {
+            this.plugin.settings.noteTemplatePath = v.trim();
+            await this.plugin.saveSettings();
+          })
+      );
+
+    new Setting(containerEl)
+      .setName("Track path history")
+      .setDesc(
+        "On rename or move, append the previous vault path and timestamp to a path-history list in frontmatter."
+      )
+      .addToggle((t) =>
+        t.setValue(this.plugin.settings.trackPathHistory).onChange(async (v) => {
+          this.plugin.settings.trackPathHistory = v;
+          await this.plugin.saveSettings();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName("Path history max entries")
+      .setDesc(
+        "Maximum path-history entries kept per note. Oldest entries are dropped when exceeded."
+      )
+      .addText((t) =>
+        t
+          .setValue(String(this.plugin.settings.pathHistoryMaxEntries ?? 50))
+          .onChange(async (v) => {
+            const n = parseInt(v, 10);
+            if (!Number.isFinite(n) || n < 1) return;
+            this.plugin.settings.pathHistoryMaxEntries = n;
+            await this.plugin.saveSettings();
+          })
+      );
+
+    new Setting(containerEl)
+      .setName("Date prefix - excluded folders")
       .setDesc(
         "Comma-separated folder names where the auto date prefix is skipped (e.g. folders handled by zk-prefixer)."
       )
@@ -122,9 +321,40 @@ export class VaultOrganiserSettingTab extends PluginSettingTab {
         })
       );
 
-    // ── Sort rules ────────────────────────────────────────────────────────────
-
     containerEl.createEl("h3", { text: "Sort rules" });
+    this.renderSortSection(containerEl);
+
+    containerEl.createEl("h3", { text: "Folder icons" });
+    this.renderIconSection(containerEl);
+
+    containerEl.createEl("h3", { text: "Raw JSON" });
+    this.renderJsonSection(containerEl);
+  }
+
+  private onSettingChanged(key: string): void {
+    switch (key) {
+      case "showDateLabels":
+        this.plugin.requestDateLabelRefresh();
+        break;
+      case "showPathBar":
+        refreshAllPathBars(this.plugin);
+        break;
+      case "showFileIcons":
+      case "showMarkdownIcon":
+        this.plugin.requestIconRefresh();
+        break;
+    }
+  }
+
+  private refreshSettingsTab(): void {
+    if (this.settingItems.length > 0) {
+      this.update();
+      return;
+    }
+    this.display();
+  }
+
+  private renderSortSection(containerEl: HTMLElement): void {
     containerEl.createEl("p", {
       text: 'Configure sort order per folder. Use "/" for the vault root and "*" as the default for all other folders.',
       cls: "setting-item-description",
@@ -138,13 +368,12 @@ export class VaultOrganiserSettingTab extends PluginSettingTab {
         btn.setButtonText("Add sort rule").onClick(async () => {
           this.plugin.settings.sort[""] = { order: "name-asc" };
           await this.plugin.saveSettings();
-          this.display();
+          this.refreshSettingsTab();
         });
       });
+  }
 
-    // ── Folder icons ──────────────────────────────────────────────────────────
-
-    containerEl.createEl("h3", { text: "Folder icons" });
+  private renderIconSection(containerEl: HTMLElement): void {
     containerEl.createEl("p", {
       text: "Apply a Lucide icon and/or colour to a folder by name or path. Icon names from lucide.dev.",
       cls: "setting-item-description",
@@ -158,13 +387,12 @@ export class VaultOrganiserSettingTab extends PluginSettingTab {
         btn.setButtonText("Add icon rule").onClick(async () => {
           this.plugin.settings.icons[""] = { icon: "star", color: "#e8a838" };
           await this.plugin.saveSettings();
-          this.display();
+          this.refreshSettingsTab();
         });
       });
+  }
 
-    // ── Raw JSON editor ───────────────────────────────────────────────────────
-
-    containerEl.createEl("h3", { text: "Raw JSON" });
+  private renderJsonSection(containerEl: HTMLElement): void {
     containerEl.createEl("p", {
       text: "Advanced: edit the full settings JSON directly. Changes take effect on save.",
       cls: "setting-item-description",
@@ -184,9 +412,9 @@ export class VaultOrganiserSettingTab extends PluginSettingTab {
           await this.plugin.saveSettings();
           this.plugin.requestFileExplorerSort();
           new Notice("Vault Organiser: settings saved.");
-          this.display();
+          this.refreshSettingsTab();
         } catch (e) {
-          new Notice("Vault Organiser: invalid JSON — " + (e as Error).message);
+          new Notice("Vault Organiser: invalid JSON - " + (e as Error).message);
         }
       });
     });
@@ -205,12 +433,9 @@ export class VaultOrganiserSettingTab extends PluginSettingTab {
   private renderSortRow(container: HTMLElement, path: string, conf: FolderSortConfig): void {
     const row = container.createDiv({ cls: "vault-organiser-row" });
 
-    // Folder path input
-    let pathInput: TextComponent;
     new Setting(row)
       .setName("Folder path")
       .addText((t) => {
-        pathInput = t;
         t.setValue(path).setPlaceholder('e.g. "/" or "EI" or "*"');
         t.onChange(() => {/* committed on blur */});
         t.inputEl.addEventListener("blur", async () => {
@@ -222,7 +447,6 @@ export class VaultOrganiserSettingTab extends PluginSettingTab {
         });
       });
 
-    // Interleave toggle
     new Setting(row)
       .setName("Interleave files & folders")
       .setDesc("Mix files and folders in one sorted list")
@@ -234,7 +458,6 @@ export class VaultOrganiserSettingTab extends PluginSettingTab {
         })
       );
 
-    // Order dropdown (used when interleaved, or as fallback)
     new Setting(row)
       .setName("Sort order")
       .setDesc("Applied to the whole list when interleaved, or as fallback")
@@ -249,7 +472,6 @@ export class VaultOrganiserSettingTab extends PluginSettingTab {
         });
       });
 
-    // Folders order
     new Setting(row)
       .setName("Folders sort order")
       .setDesc("Only used when not interleaved")
@@ -266,7 +488,6 @@ export class VaultOrganiserSettingTab extends PluginSettingTab {
         });
       });
 
-    // Files order
     new Setting(row)
       .setName("Files sort order")
       .setDesc("Only used when not interleaved")
@@ -283,7 +504,6 @@ export class VaultOrganiserSettingTab extends PluginSettingTab {
         });
       });
 
-    // Pin first
     new Setting(row)
       .setName("Pin to top")
       .setDesc("Comma-separated names pinned above main list")
@@ -297,7 +517,6 @@ export class VaultOrganiserSettingTab extends PluginSettingTab {
           })
       );
 
-    // Pin last
     new Setting(row)
       .setName("Pin to bottom")
       .setDesc("Comma-separated names pinned below main list (above divider)")
@@ -311,7 +530,6 @@ export class VaultOrganiserSettingTab extends PluginSettingTab {
           })
       );
 
-    // Below divider
     new Setting(row)
       .setName("Below divider")
       .setDesc("Comma-separated names shown after a visual divider line")
@@ -325,7 +543,6 @@ export class VaultOrganiserSettingTab extends PluginSettingTab {
           })
       );
 
-    // Delete button
     new Setting(row).addButton((btn: ButtonComponent) =>
       btn
         .setIcon("trash")
@@ -355,7 +572,6 @@ export class VaultOrganiserSettingTab extends PluginSettingTab {
   private renderIconRow(container: HTMLElement, name: string, conf: FolderIconConfig): void {
     const row = container.createDiv({ cls: "vault-organiser-row" });
 
-    // Preview element
     const previewEl = row.createDiv({ cls: "vault-organiser-icon-preview" });
     const updatePreview = () => {
       previewEl.empty();
@@ -366,7 +582,6 @@ export class VaultOrganiserSettingTab extends PluginSettingTab {
     };
     updatePreview();
 
-    // Folder name
     new Setting(row)
       .setName("Folder name or path")
       .addText((t) => {
@@ -380,7 +595,6 @@ export class VaultOrganiserSettingTab extends PluginSettingTab {
         });
       });
 
-    // Icon name
     new Setting(row)
       .setName("Icon")
       .setDesc("Lucide icon name (e.g. star, folder-heart, briefcase)")
@@ -396,7 +610,6 @@ export class VaultOrganiserSettingTab extends PluginSettingTab {
           })
       );
 
-    // Colour picker
     new Setting(row)
       .setName("Colour")
       .addColorPicker((cp) =>
@@ -408,7 +621,6 @@ export class VaultOrganiserSettingTab extends PluginSettingTab {
         })
       );
 
-    // Delete button
     new Setting(row).addButton((btn: ButtonComponent) =>
       btn
         .setIcon("trash")

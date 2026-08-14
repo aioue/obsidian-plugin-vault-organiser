@@ -147,22 +147,26 @@
   z-index: 1;
 }
 
+/* ── Tom settings search (deconflicted with Obsidian 1.13+ native search) ─ */
 
-
-/* ── Settings search ──────────────────────────────────────────────────────── */
-
-.settings-search-container {
+.tom-settings-search-container {
   border-bottom: 1px solid var(--background-modifier-border);
   padding-bottom: 4px;
   margin-bottom: 4px;
 }
 
-.settings-search-input {
+.tom-settings-search-input {
   padding: 6px 12px;
 }
 
-.settings-search-input .search-input-container {
+.tom-settings-search-input .search-input-container {
   width: 100%;
+}
+
+.tom-settings-search-field::placeholder {
+  color: var(--text-muted);
+  opacity: 0.45;
+  font-style: italic;
 }
 
 .settings-search-results-container {
@@ -183,7 +187,6 @@
   letter-spacing: 0.05em;
 }
 
-/* Flash animation when jumping to a result */
 @keyframes vo-setting-flash {
   0%   { background: var(--interactive-accent); }
   100% { background: transparent; }
@@ -194,7 +197,6 @@
   animation: vo-setting-flash 3s ease-out forwards;
 }
 
-/* Highlight active keyboard-selected result */
 .settings-search-results .setting-item.is-active {
   background: var(--background-modifier-hover);
   border-radius: 4px;

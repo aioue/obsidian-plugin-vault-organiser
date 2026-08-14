@@ -1,7 +1,41 @@
-import { MarkdownView, moment, TFile } from "obsidian";
+import { MarkdownView, moment, TFile, TFolder } from "obsidian";
 import { IVaultOrganiserPlugin } from "./types";
+import {
+  getInitialNoteContent,
+  shouldSkipNewNoteAutomation,
+  shouldSkipNewNoteAutomationForFolder,
+} from "./notetemplate";
 
 const DATE_PREFIX_RE = /^\d{4}-\d{2}-\d{2}_/;
+const UNTITLED_BASENAME_RE = /^Untitled(\s+\d+)?$/;
+
+let originalNewFileCallback: (() => unknown) | undefined;
+
+/** Basename like zk-prefixer: YYYY-MM-DD_ (no Untitled suffix). */
+export function buildDatedNoteBasename(existingBasename?: string): string {
+  const datePrefix = moment().format("YYYY-MM-DD") + "_";
+  if (!existingBasename || UNTITLED_BASENAME_RE.test(existingBasename)) {
+    return datePrefix;
+  }
+  return datePrefix + existingBasename;
+}
+
+export function allocateDatedPath(
+  plugin: IVaultOrganiserPlugin,
+  folder: TFolder,
+  basename?: string
+): string {
+  const datedBasename = buildDatedNoteBasename(basename);
+  const dir = folder.path && folder.path !== "/" ? `${folder.path}/` : "";
+
+  let path = `${dir}${datedBasename}.md`;
+  let counter = 1;
+  while (plugin.app.vault.getAbstractFileByPath(path)) {
+    path = `${dir}${datedBasename} ${counter}.md`;
+    counter++;
+  }
+  return path;
+}
 
 async function applyDatePrefix(
   plugin: IVaultOrganiserPlugin,
@@ -9,18 +43,11 @@ async function applyDatePrefix(
 ): Promise<TFile | null> {
   if (file.extension !== "md") return null;
   if (DATE_PREFIX_RE.test(file.basename)) return null;
-  if (file.basename.startsWith("_")) return null;
+  if (shouldSkipNewNoteAutomation(plugin, file)) return null;
 
-  const excludedFolders = new Set(
-    plugin.settings.autoDatePrefixExcludeFolders ?? ["scratch"]
-  );
-  const parentName = file.parent?.name ?? "";
-  if (excludedFolders.has(parentName)) return null;
-
-  const datePrefix = moment().format("YYYY-MM-DD") + "_";
-  const newBasename = datePrefix + file.basename;
+  const newBasename = buildDatedNoteBasename(file.basename);
   const parentPath = file.parent?.path ?? "";
-  const dir = parentPath && parentPath !== "/" ? parentPath + "/" : "";
+  const dir = parentPath && parentPath !== "/" ? `${parentPath}/` : "";
 
   let newPath = `${dir}${newBasename}.md`;
   let counter = 1;
@@ -54,19 +81,12 @@ function findMarkdownViewForPath(
 }
 
 /**
- * Grab focus on the inline-title contenteditable and select the title portion
- * (everything after the date prefix). Uses a multi-phase approach across
- * several animation frames:
- *  Phase 1 (rAF loop): blur cm-content, click + focus inline-title, retry
- *           until document.activeElement === titleEl
- *  Phase 2 (setTimeout after focus confirmed): set the Range selection
- *           on the title text. This must happen in a later frame because
- *           Obsidian's focus handlers reset the selection synchronously
- *           when focus first lands on the contenteditable.
+ * Grab focus on the inline-title contenteditable and place the cursor after
+ * the date prefix underscore (zk-prefixer-style: ready to type the title slug).
  */
 function focusInlineTitleAfterPrefix(
   plugin: IVaultOrganiserPlugin,
-  renamedFile: TFile,
+  file: TFile
 ): void {
   let attempts = 0;
   const maxAttempts = 30;
@@ -74,10 +94,10 @@ function focusInlineTitleAfterPrefix(
   const selectTitlePortion = (titleEl: HTMLElement) => {
     const text = titleEl.textContent ?? "";
     const underscoreIdx = text.indexOf("_");
-    const selectFrom = underscoreIdx !== -1 ? underscoreIdx + 1 : 0;
+    const selectFrom = underscoreIdx !== -1 ? underscoreIdx + 1 : text.length;
     const textNode = titleEl.firstChild;
 
-    if (textNode && textNode.nodeType === Node.TEXT_NODE && text.length > 0) {
+    if (textNode && textNode.nodeType === Node.TEXT_NODE) {
       const range = document.createRange();
       range.setStart(textNode, Math.min(selectFrom, text.length));
       range.setEnd(textNode, text.length);
@@ -86,19 +106,21 @@ function focusInlineTitleAfterPrefix(
         sel.removeAllRanges();
         sel.addRange(range);
       }
+    } else {
+      titleEl.focus();
     }
   };
 
   const tryFocus = () => {
     attempts++;
 
-    const view = findMarkdownViewForPath(plugin, renamedFile.path);
+    const view = findMarkdownViewForPath(plugin, file.path);
     if (!view) {
       if (attempts < maxAttempts) requestAnimationFrame(tryFocus);
       return;
     }
 
-    const contentEl = (view as any).contentEl as HTMLElement | undefined;
+    const contentEl = (view as MarkdownView & { contentEl?: HTMLElement }).contentEl;
     if (!contentEl) {
       if (attempts < maxAttempts) requestAnimationFrame(tryFocus);
       return;
@@ -111,8 +133,6 @@ function focusInlineTitleAfterPrefix(
     }
 
     if (document.activeElement === titleEl) {
-      // Focus is on the title — set selection after a delay so Obsidian's
-      // own focus/selection handlers have finished running
       setTimeout(() => {
         if (document.activeElement === titleEl) {
           selectTitlePortion(titleEl);
@@ -123,15 +143,17 @@ function focusInlineTitleAfterPrefix(
       return;
     }
 
-    // Blur cm-content to stop CodeMirror fighting for focus
     const cmContent = contentEl.querySelector(".cm-content") as HTMLElement | null;
     if (cmContent && document.activeElement === cmContent) {
       cmContent.blur();
     }
 
-    // Synthetic click to engage Obsidian's own focus path on the title
-    titleEl.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
-    titleEl.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true }));
+    titleEl.dispatchEvent(
+      new MouseEvent("mousedown", { bubbles: true, cancelable: true })
+    );
+    titleEl.dispatchEvent(
+      new MouseEvent("mouseup", { bubbles: true, cancelable: true })
+    );
     titleEl.focus();
 
     if (document.activeElement === titleEl) {
@@ -141,29 +163,73 @@ function focusInlineTitleAfterPrefix(
     }
   };
 
-  // Start after two rAF ticks to let the rename's DOM updates settle
   requestAnimationFrame(() => requestAnimationFrame(tryFocus));
 }
 
-export function installNewFilePrefixer(plugin: IVaultOrganiserPlugin): void {
-  const pendingCreates = new Set<string>();
+async function createDatedNote(plugin: IVaultOrganiserPlugin): Promise<void> {
+  const activeFile = plugin.app.workspace.getActiveFile();
+  const parent = plugin.app.fileManager.getNewFileParent(activeFile?.path ?? "");
 
+  if (shouldSkipNewNoteAutomationForFolder(plugin, parent)) {
+    originalNewFileCallback?.();
+    return;
+  }
+
+  const path = allocateDatedPath(plugin, parent);
+  const content = await getInitialNoteContent(plugin, parent);
+  const file = await plugin.app.vault.create(path, content);
+  pendingCreates.add(file.path);
+  setTimeout(() => pendingCreates.delete(file.path), 10_000);
+  await plugin.app.workspace.getLeaf(false).openFile(file);
+}
+
+function patchNewFileCommand(plugin: IVaultOrganiserPlugin): void {
+  const cmd = plugin.app.commands.commands["file-explorer:new-file"];
+  if (!cmd?.callback || originalNewFileCallback) return;
+
+  originalNewFileCallback = cmd.callback;
+  cmd.callback = () => {
+    if (!plugin.settings.autoDatePrefix) {
+      originalNewFileCallback?.();
+      return;
+    }
+    void createDatedNote(plugin);
+  };
+}
+
+function restoreNewFileCommand(app: IVaultOrganiserPlugin["app"]): void {
+  const cmd = app.commands.commands["file-explorer:new-file"];
+  if (cmd && originalNewFileCallback) {
+    cmd.callback = originalNewFileCallback;
+    originalNewFileCallback = undefined;
+  }
+}
+
+const pendingCreates = new Set<string>();
+
+export function installNewFilePrefixer(plugin: IVaultOrganiserPlugin): void {
+  patchNewFileCommand(plugin);
+  plugin.register(() => restoreNewFileCommand(plugin.app));
+
+  // Fallback: rename Untitled notes from other creation paths (mobile, plugins)
   plugin.registerEvent(
-    plugin.app.vault.on("create", (abstractFile) => {
+    plugin.app.vault.on("create", async (abstractFile) => {
       if (!plugin.settings.autoDatePrefix) return;
       if (!(abstractFile instanceof TFile)) return;
       if (abstractFile.extension !== "md") return;
       if (DATE_PREFIX_RE.test(abstractFile.basename)) return;
-      if (abstractFile.basename.startsWith("_")) return;
-
-      const excludedFolders = new Set(
-        plugin.settings.autoDatePrefixExcludeFolders ?? ["scratch"]
-      );
-      const parentName = abstractFile.parent?.name ?? "";
-      if (excludedFolders.has(parentName)) return;
+      if (shouldSkipNewNoteAutomation(plugin, abstractFile)) return;
+      if (!UNTITLED_BASENAME_RE.test(abstractFile.basename)) return;
 
       pendingCreates.add(abstractFile.path);
       setTimeout(() => pendingCreates.delete(abstractFile.path), 10_000);
+
+      const renamed = await applyDatePrefix(plugin, abstractFile);
+      if (renamed) {
+        pendingCreates.delete(abstractFile.path);
+        pendingCreates.add(renamed.path);
+        setTimeout(() => pendingCreates.delete(renamed.path), 10_000);
+      }
     })
   );
 
@@ -173,12 +239,9 @@ export function installNewFilePrefixer(plugin: IVaultOrganiserPlugin): void {
       if (!pendingCreates.has(file.path)) return;
       pendingCreates.delete(file.path);
 
-      if (DATE_PREFIX_RE.test(file.basename)) return;
+      if (!DATE_PREFIX_RE.test(file.basename)) return;
 
-      const renamed = await applyDatePrefix(plugin, file);
-      if (renamed) {
-        focusInlineTitleAfterPrefix(plugin, renamed);
-      }
+      focusInlineTitleAfterPrefix(plugin, file);
     })
   );
 }

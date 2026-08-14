@@ -6,6 +6,8 @@ import { VaultOrganiserSettingTab } from "./settings";
 import { DEFAULT_SETTINGS, PluginSettings } from "./types";
 import { installFocusExistingPatch } from "./focus";
 import { installNewFilePrefixer } from "./newfile";
+import { installNoteTemplate } from "./notetemplate";
+import { installPathHistory } from "./pathhistory";
 import { applyDateLabels, installDateLabelObserver } from "./datelabels";
 import { installPathBar } from "./pathbar";
 import { SettingsSearch } from "./settingssearch";
@@ -37,7 +39,6 @@ export default class VaultOrganiserPlugin extends Plugin {
       this.requestFileExplorerSort();
       // Install focus-existing-tab patch
       this.focusPatchUninstaller = installFocusExistingPatch(this);
-      // Settings search
       this.settingsSearch = new SettingsSearch(this);
       this.settingsSearch.install();
       // File-type icon fonts
@@ -53,6 +54,12 @@ export default class VaultOrganiserPlugin extends Plugin {
 
     // New file ISO-date prefixer + cursor placement
     installNewFilePrefixer(this);
+
+    // New-note template (replaces Templater trigger-on-create)
+    installNoteTemplate(this);
+
+    // Path history in frontmatter on rename/move
+    installPathHistory(this);
 
     // Date labels in the file tree (strips prefix, shows date tag)
     this.dateLabelCleanup = installDateLabelObserver(this);

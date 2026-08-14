@@ -1,7 +1,7 @@
 {
   "id": "vault-organiser",
   "name": "Vault Organiser",
-  "version": "0.3.0",
+  "version": "0.3.7",
   "minAppVersion": "1.4.0",
   "description": "Custom file explorer sorting with dividers, and folder icon/colour highlights.",
   "author": "aioue",

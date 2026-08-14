@@ -22,7 +22,7 @@ __export(main_exports, {
   default: () => VaultOrganiserPlugin
 });
 module.exports = __toCommonJS(main_exports);
-var import_obsidian9 = require("obsidian");
+var import_obsidian11 = require("obsidian");
 
 // node_modules/monkey-around/mjs/index.js
 function around(obj, factories) {
@@ -100,7 +100,7 @@ function sortFolder(folder, settings) {
   var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m;
   const folderPath = folder.isRoot() ? "/" : folder.path;
   const config = (_c = (_b = (_a = settings.sort[folderPath]) != null ? _a : settings.sort[folder.name]) != null ? _b : settings.sort["*"]) != null ? _c : {};
-  const children = folder.children.slice();
+  const children = folder.children;
   const pinFirstNames = new Set((_d = config.pinFirst) != null ? _d : []);
   const pinLastNames = new Set((_e = config.pinLast) != null ? _e : []);
   const belowDividerNames = new Set((_f = config.belowDivider) != null ? _f : []);
@@ -310,6 +310,139 @@ var VaultOrganiserSettingTab = class extends import_obsidian4.PluginSettingTab {
     super(app, plugin);
     this.plugin = plugin;
   }
+  getSettingDefinitions() {
+    return [
+      {
+        type: "group",
+        heading: "Features",
+        items: [
+          {
+            name: "Focus existing tab",
+            desc: "When opening a file that is already open in a tab, switch to that tab instead of opening a duplicate.",
+            control: { type: "toggle", key: "focusExistingTab" }
+          },
+          {
+            name: "Auto date prefix on new notes",
+            desc: "Automatically prepend YYYY-MM-DD_ to the filename of every new .md note, and place the cursor at the end of the title line.",
+            control: { type: "toggle", key: "autoDatePrefix" }
+          },
+          {
+            name: "Apply note template on creation",
+            desc: "Fill new empty .md files from the template below (replaces Templater). Skips scratch, templates, and date-prefix excluded folders.",
+            control: { type: "toggle", key: "applyNoteTemplate" }
+          },
+          {
+            name: "Note template path",
+            desc: 'Vault path to the template file applied to new empty notes (e.g. templates/note.md). Use date.now("FORMAT") for timestamps.',
+            control: {
+              type: "text",
+              key: "noteTemplatePath",
+              placeholder: "templates/note.md"
+            }
+          },
+          {
+            name: "Track path history",
+            desc: "On rename or move, append the previous vault path and timestamp to a path-history list in frontmatter.",
+            control: { type: "toggle", key: "trackPathHistory" }
+          },
+          {
+            name: "Path history max entries",
+            desc: "Maximum path-history entries kept per note. Oldest entries are dropped when exceeded.",
+            control: {
+              type: "number",
+              key: "pathHistoryMaxEntries",
+              min: 1,
+              max: 500,
+              defaultValue: 50
+            },
+            visible: () => this.plugin.settings.trackPathHistory
+          },
+          {
+            name: "Date prefix - excluded folders",
+            desc: "Comma-separated folder names where the auto date prefix is skipped (e.g. folders handled by zk-prefixer).",
+            render: (setting) => {
+              setting.addText(
+                (t) => {
+                  var _a;
+                  return t.setValue(((_a = this.plugin.settings.autoDatePrefixExcludeFolders) != null ? _a : []).join(", ")).onChange(async (v) => {
+                    this.plugin.settings.autoDatePrefixExcludeFolders = v.split(",").map((s) => s.trim()).filter(Boolean);
+                    await this.plugin.saveSettings();
+                  });
+                }
+              );
+            }
+          },
+          {
+            name: "Date labels in file tree",
+            desc: "For dated notes (YYYY-MM-DD_ prefix), strip the prefix from the display name and show the date as a right-aligned tag. Green = this year, yellow = last year, grey = older.",
+            control: { type: "toggle", key: "showDateLabels" }
+          },
+          {
+            name: "Persistent path bar",
+            desc: "Show a permanent breadcrumb bar (Folder / Title) below the view header in the editor. Right-click the bar to hide it; re-enable from the tab's \u2026 menu.",
+            control: { type: "toggle", key: "showPathBar" }
+          },
+          {
+            name: "File-type icons",
+            desc: "Show file-type icons for non-markdown files in the file tree (uses the file-icons/vscode icon set).",
+            control: { type: "toggle", key: "showFileIcons" }
+          },
+          {
+            name: "Markdown file icon",
+            desc: "Also show a document icon next to markdown (.md) files in the file tree.",
+            control: { type: "toggle", key: "showMarkdownIcon" }
+          }
+        ]
+      },
+      {
+        type: "group",
+        heading: "Sort rules",
+        items: [
+          {
+            name: "Sort rules",
+            desc: 'Configure sort order per folder. Use "/" for the vault root and "*" as the default for all other folders.',
+            render: (_setting, group) => {
+              this.renderSortSection(group.listEl);
+            }
+          }
+        ]
+      },
+      {
+        type: "group",
+        heading: "Folder icons",
+        items: [
+          {
+            name: "Folder icons",
+            desc: "Apply a Lucide icon and/or colour to a folder by name or path. Icon names from lucide.dev.",
+            render: (_setting, group) => {
+              this.renderIconSection(group.listEl);
+            }
+          }
+        ]
+      },
+      {
+        type: "group",
+        heading: "Raw JSON",
+        items: [
+          {
+            name: "Raw JSON",
+            desc: "Advanced: edit the full settings JSON directly. Changes take effect on save.",
+            render: (_setting, group) => {
+              this.renderJsonSection(group.listEl);
+            }
+          }
+        ]
+      }
+    ];
+  }
+  getControlValue(key) {
+    return this.plugin.settings[key];
+  }
+  async setControlValue(key, value) {
+    this.plugin.settings[key] = value;
+    await this.plugin.saveSettings();
+    this.onSettingChanged(key);
+  }
   display() {
     const { containerEl } = this;
     containerEl.empty();
@@ -331,7 +464,44 @@ var VaultOrganiserSettingTab = class extends import_obsidian4.PluginSettingTab {
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian4.Setting(containerEl).setName("Date prefix \u2014 excluded folders").setDesc(
+    new import_obsidian4.Setting(containerEl).setName("Apply note template on creation").setDesc(
+      "Fill new empty .md files from the template below (replaces Templater). Skips scratch, templates, and date-prefix excluded folders."
+    ).addToggle(
+      (t) => t.setValue(this.plugin.settings.applyNoteTemplate).onChange(async (v) => {
+        this.plugin.settings.applyNoteTemplate = v;
+        await this.plugin.saveSettings();
+      })
+    );
+    new import_obsidian4.Setting(containerEl).setName("Note template path").setDesc(
+      'Vault path to the template file applied to new empty notes (e.g. templates/note.md). Use date.now("FORMAT") for timestamps.'
+    ).addText(
+      (t) => t.setValue(this.plugin.settings.noteTemplatePath).setPlaceholder("templates/note.md").onChange(async (v) => {
+        this.plugin.settings.noteTemplatePath = v.trim();
+        await this.plugin.saveSettings();
+      })
+    );
+    new import_obsidian4.Setting(containerEl).setName("Track path history").setDesc(
+      "On rename or move, append the previous vault path and timestamp to a path-history list in frontmatter."
+    ).addToggle(
+      (t) => t.setValue(this.plugin.settings.trackPathHistory).onChange(async (v) => {
+        this.plugin.settings.trackPathHistory = v;
+        await this.plugin.saveSettings();
+      })
+    );
+    new import_obsidian4.Setting(containerEl).setName("Path history max entries").setDesc(
+      "Maximum path-history entries kept per note. Oldest entries are dropped when exceeded."
+    ).addText(
+      (t) => {
+        var _a;
+        return t.setValue(String((_a = this.plugin.settings.pathHistoryMaxEntries) != null ? _a : 50)).onChange(async (v) => {
+          const n = parseInt(v, 10);
+          if (!Number.isFinite(n) || n < 1) return;
+          this.plugin.settings.pathHistoryMaxEntries = n;
+          await this.plugin.saveSettings();
+        });
+      }
+    );
+    new import_obsidian4.Setting(containerEl).setName("Date prefix - excluded folders").setDesc(
       "Comma-separated folder names where the auto date prefix is skipped (e.g. folders handled by zk-prefixer)."
     ).addText(
       (t) => {
@@ -379,6 +549,34 @@ var VaultOrganiserSettingTab = class extends import_obsidian4.PluginSettingTab {
       })
     );
     containerEl.createEl("h3", { text: "Sort rules" });
+    this.renderSortSection(containerEl);
+    containerEl.createEl("h3", { text: "Folder icons" });
+    this.renderIconSection(containerEl);
+    containerEl.createEl("h3", { text: "Raw JSON" });
+    this.renderJsonSection(containerEl);
+  }
+  onSettingChanged(key) {
+    switch (key) {
+      case "showDateLabels":
+        this.plugin.requestDateLabelRefresh();
+        break;
+      case "showPathBar":
+        refreshAllPathBars(this.plugin);
+        break;
+      case "showFileIcons":
+      case "showMarkdownIcon":
+        this.plugin.requestIconRefresh();
+        break;
+    }
+  }
+  refreshSettingsTab() {
+    if (this.settingItems.length > 0) {
+      this.update();
+      return;
+    }
+    this.display();
+  }
+  renderSortSection(containerEl) {
     containerEl.createEl("p", {
       text: 'Configure sort order per folder. Use "/" for the vault root and "*" as the default for all other folders.',
       cls: "setting-item-description"
@@ -389,10 +587,11 @@ var VaultOrganiserSettingTab = class extends import_obsidian4.PluginSettingTab {
       btn.setButtonText("Add sort rule").onClick(async () => {
         this.plugin.settings.sort[""] = { order: "name-asc" };
         await this.plugin.saveSettings();
-        this.display();
+        this.refreshSettingsTab();
       });
     });
-    containerEl.createEl("h3", { text: "Folder icons" });
+  }
+  renderIconSection(containerEl) {
     containerEl.createEl("p", {
       text: "Apply a Lucide icon and/or colour to a folder by name or path. Icon names from lucide.dev.",
       cls: "setting-item-description"
@@ -403,10 +602,11 @@ var VaultOrganiserSettingTab = class extends import_obsidian4.PluginSettingTab {
       btn.setButtonText("Add icon rule").onClick(async () => {
         this.plugin.settings.icons[""] = { icon: "star", color: "#e8a838" };
         await this.plugin.saveSettings();
-        this.display();
+        this.refreshSettingsTab();
       });
     });
-    containerEl.createEl("h3", { text: "Raw JSON" });
+  }
+  renderJsonSection(containerEl) {
     containerEl.createEl("p", {
       text: "Advanced: edit the full settings JSON directly. Changes take effect on save.",
       cls: "setting-item-description"
@@ -424,9 +624,9 @@ var VaultOrganiserSettingTab = class extends import_obsidian4.PluginSettingTab {
           await this.plugin.saveSettings();
           this.plugin.requestFileExplorerSort();
           new import_obsidian4.Notice("Vault Organiser: settings saved.");
-          this.display();
+          this.refreshSettingsTab();
         } catch (e) {
-          new import_obsidian4.Notice("Vault Organiser: invalid JSON \u2014 " + e.message);
+          new import_obsidian4.Notice("Vault Organiser: invalid JSON - " + e.message);
         }
       });
     });
@@ -440,9 +640,7 @@ var VaultOrganiserSettingTab = class extends import_obsidian4.PluginSettingTab {
   }
   renderSortRow(container, path, conf) {
     const row = container.createDiv({ cls: "vault-organiser-row" });
-    let pathInput;
     new import_obsidian4.Setting(row).setName("Folder path").addText((t) => {
-      pathInput = t;
       t.setValue(path).setPlaceholder('e.g. "/" or "EI" or "*"');
       t.onChange(() => {
       });
@@ -625,7 +823,11 @@ var DEFAULT_SETTINGS = {
   showDateLabels: true,
   showPathBar: true,
   showFileIcons: true,
-  showMarkdownIcon: true
+  showMarkdownIcon: true,
+  applyNoteTemplate: true,
+  noteTemplatePath: "templates/note.md",
+  trackPathHistory: true,
+  pathHistoryMaxEntries: 50
 };
 
 // src/focus.ts
@@ -675,22 +877,117 @@ function installFocusExistingPatch(plugin) {
 }
 
 // src/newfile.ts
+var import_obsidian7 = require("obsidian");
+
+// src/notetemplate.ts
 var import_obsidian6 = require("obsidian");
-var DATE_PREFIX_RE = /^\d{4}-\d{2}-\d{2}_/;
-async function applyDatePrefix(plugin, file) {
-  var _a, _b, _c, _d, _e, _f;
-  if (file.extension !== "md") return null;
-  if (DATE_PREFIX_RE.test(file.basename)) return null;
-  if (file.basename.startsWith("_")) return null;
-  const excludedFolders = new Set(
+var TEMPLATER_DATE_RE = /<%\s*tp\.date\.now\(["']([^"']+)["']\)\s*%>/g;
+var TEMPLATER_CURSOR_RE = /<%\s*tp\.file\.cursor\([^)]*\)\s*%>\n?/g;
+var DATE_NOW_RE = /date\.now\(["']([^"']+)["']\)/g;
+var ALWAYS_EXCLUDED_FOLDERS = /* @__PURE__ */ new Set(["templates"]);
+function shouldSkipNewNoteAutomationForFolder(plugin, folder) {
+  var _a;
+  if (ALWAYS_EXCLUDED_FOLDERS.has(folder.name)) return true;
+  const excluded = new Set(
     (_a = plugin.settings.autoDatePrefixExcludeFolders) != null ? _a : ["scratch"]
   );
-  const parentName = (_c = (_b = file.parent) == null ? void 0 : _b.name) != null ? _c : "";
-  if (excludedFolders.has(parentName)) return null;
-  const datePrefix = (0, import_obsidian6.moment)().format("YYYY-MM-DD") + "_";
-  const newBasename = datePrefix + file.basename;
-  const parentPath = (_e = (_d = file.parent) == null ? void 0 : _d.path) != null ? _e : "";
-  const dir = parentPath && parentPath !== "/" ? parentPath + "/" : "";
+  return excluded.has(folder.name);
+}
+function shouldSkipNewNoteAutomation(plugin, file) {
+  if (file.extension !== "md") return true;
+  if (file.basename.startsWith("_")) return true;
+  const parent = file.parent;
+  if (!parent) return true;
+  return shouldSkipNewNoteAutomationForFolder(plugin, parent);
+}
+function expandTemplate(raw) {
+  let expanded = raw.replace(TEMPLATER_CURSOR_RE, "");
+  const expandDate = (_match, fmt) => (0, import_obsidian6.moment)().format(fmt);
+  expanded = expanded.replace(DATE_NOW_RE, expandDate);
+  expanded = expanded.replace(TEMPLATER_DATE_RE, expandDate);
+  return expanded;
+}
+async function loadNoteTemplate(plugin) {
+  var _a;
+  const path = (_a = plugin.settings.noteTemplatePath) == null ? void 0 : _a.trim();
+  if (!path) return null;
+  const file = plugin.app.vault.getFileByPath(path);
+  if (!file) {
+    console.warn(`[vault-organiser] note template not found: ${path}`);
+    return null;
+  }
+  try {
+    return expandTemplate(await plugin.app.vault.read(file));
+  } catch (e) {
+    console.warn("[vault-organiser] failed to read note template:", e);
+    return null;
+  }
+}
+async function getInitialNoteContent(plugin, folder) {
+  var _a;
+  if (!plugin.settings.applyNoteTemplate) return "";
+  if (shouldSkipNewNoteAutomationForFolder(plugin, folder)) return "";
+  return (_a = await loadNoteTemplate(plugin)) != null ? _a : "";
+}
+async function applyNoteTemplateIfEmpty(plugin, file) {
+  if (!plugin.settings.applyNoteTemplate) return false;
+  if (shouldSkipNewNoteAutomation(plugin, file)) return false;
+  let content;
+  try {
+    content = await plugin.app.vault.read(file);
+  } catch (e) {
+    return false;
+  }
+  if (content.trim().length > 0) return false;
+  const template = await loadNoteTemplate(plugin);
+  if (!template) return false;
+  try {
+    await plugin.app.vault.modify(file, template);
+    return true;
+  } catch (e) {
+    console.warn("[vault-organiser] failed to apply note template:", e);
+    return false;
+  }
+}
+function installNoteTemplate(plugin) {
+  plugin.registerEvent(
+    plugin.app.vault.on("create", (abstractFile) => {
+      if (!(abstractFile instanceof import_obsidian6.TFile)) return;
+      void applyNoteTemplateIfEmpty(plugin, abstractFile);
+    })
+  );
+}
+
+// src/newfile.ts
+var DATE_PREFIX_RE = /^\d{4}-\d{2}-\d{2}_/;
+var UNTITLED_BASENAME_RE = /^Untitled(\s+\d+)?$/;
+var originalNewFileCallback;
+function buildDatedNoteBasename(existingBasename) {
+  const datePrefix = (0, import_obsidian7.moment)().format("YYYY-MM-DD") + "_";
+  if (!existingBasename || UNTITLED_BASENAME_RE.test(existingBasename)) {
+    return datePrefix;
+  }
+  return datePrefix + existingBasename;
+}
+function allocateDatedPath(plugin, folder, basename) {
+  const datedBasename = buildDatedNoteBasename(basename);
+  const dir = folder.path && folder.path !== "/" ? `${folder.path}/` : "";
+  let path = `${dir}${datedBasename}.md`;
+  let counter = 1;
+  while (plugin.app.vault.getAbstractFileByPath(path)) {
+    path = `${dir}${datedBasename} ${counter}.md`;
+    counter++;
+  }
+  return path;
+}
+async function applyDatePrefix(plugin, file) {
+  var _a, _b, _c;
+  if (file.extension !== "md") return null;
+  if (DATE_PREFIX_RE.test(file.basename)) return null;
+  if (shouldSkipNewNoteAutomation(plugin, file)) return null;
+  const newBasename = buildDatedNoteBasename(file.basename);
+  const parentPath = (_b = (_a = file.parent) == null ? void 0 : _a.path) != null ? _b : "";
+  const dir = parentPath && parentPath !== "/" ? `${parentPath}/` : "";
   let newPath = `${dir}${newBasename}.md`;
   let counter = 1;
   while (plugin.app.vault.getAbstractFileByPath(newPath)) {
@@ -699,7 +996,7 @@ async function applyDatePrefix(plugin, file) {
   }
   try {
     await plugin.app.fileManager.renameFile(file, newPath);
-    return (_f = plugin.app.vault.getFileByPath(newPath)) != null ? _f : null;
+    return (_c = plugin.app.vault.getFileByPath(newPath)) != null ? _c : null;
   } catch (e) {
     console.warn("[vault-organiser] date-prefix rename failed:", e);
     return null;
@@ -711,22 +1008,22 @@ function findMarkdownViewForPath(plugin, filePath) {
     var _a;
     if (found) return;
     const v = leaf.view;
-    if (v instanceof import_obsidian6.MarkdownView && ((_a = v.file) == null ? void 0 : _a.path) === filePath) {
+    if (v instanceof import_obsidian7.MarkdownView && ((_a = v.file) == null ? void 0 : _a.path) === filePath) {
       found = v;
     }
   });
   return found;
 }
-function focusInlineTitleAfterPrefix(plugin, renamedFile) {
+function focusInlineTitleAfterPrefix(plugin, file) {
   let attempts = 0;
   const maxAttempts = 30;
   const selectTitlePortion = (titleEl) => {
     var _a;
     const text = (_a = titleEl.textContent) != null ? _a : "";
     const underscoreIdx = text.indexOf("_");
-    const selectFrom = underscoreIdx !== -1 ? underscoreIdx + 1 : 0;
+    const selectFrom = underscoreIdx !== -1 ? underscoreIdx + 1 : text.length;
     const textNode = titleEl.firstChild;
-    if (textNode && textNode.nodeType === Node.TEXT_NODE && text.length > 0) {
+    if (textNode && textNode.nodeType === Node.TEXT_NODE) {
       const range = document.createRange();
       range.setStart(textNode, Math.min(selectFrom, text.length));
       range.setEnd(textNode, text.length);
@@ -735,11 +1032,13 @@ function focusInlineTitleAfterPrefix(plugin, renamedFile) {
         sel.removeAllRanges();
         sel.addRange(range);
       }
+    } else {
+      titleEl.focus();
     }
   };
   const tryFocus = () => {
     attempts++;
-    const view = findMarkdownViewForPath(plugin, renamedFile.path);
+    const view = findMarkdownViewForPath(plugin, file.path);
     if (!view) {
       if (attempts < maxAttempts) requestAnimationFrame(tryFocus);
       return;
@@ -768,8 +1067,12 @@ function focusInlineTitleAfterPrefix(plugin, renamedFile) {
     if (cmContent && document.activeElement === cmContent) {
       cmContent.blur();
     }
-    titleEl.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
-    titleEl.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true }));
+    titleEl.dispatchEvent(
+      new MouseEvent("mousedown", { bubbles: true, cancelable: true })
+    );
+    titleEl.dispatchEvent(
+      new MouseEvent("mouseup", { bubbles: true, cancelable: true })
+    );
     titleEl.focus();
     if (document.activeElement === titleEl) {
       setTimeout(() => selectTitlePortion(titleEl), 150);
@@ -779,23 +1082,60 @@ function focusInlineTitleAfterPrefix(plugin, renamedFile) {
   };
   requestAnimationFrame(() => requestAnimationFrame(tryFocus));
 }
+async function createDatedNote(plugin) {
+  var _a;
+  const activeFile = plugin.app.workspace.getActiveFile();
+  const parent = plugin.app.fileManager.getNewFileParent((_a = activeFile == null ? void 0 : activeFile.path) != null ? _a : "");
+  if (shouldSkipNewNoteAutomationForFolder(plugin, parent)) {
+    originalNewFileCallback == null ? void 0 : originalNewFileCallback();
+    return;
+  }
+  const path = allocateDatedPath(plugin, parent);
+  const content = await getInitialNoteContent(plugin, parent);
+  const file = await plugin.app.vault.create(path, content);
+  pendingCreates.add(file.path);
+  setTimeout(() => pendingCreates.delete(file.path), 1e4);
+  await plugin.app.workspace.getLeaf(false).openFile(file);
+}
+function patchNewFileCommand(plugin) {
+  const cmd = plugin.app.commands.commands["file-explorer:new-file"];
+  if (!(cmd == null ? void 0 : cmd.callback) || originalNewFileCallback) return;
+  originalNewFileCallback = cmd.callback;
+  cmd.callback = () => {
+    if (!plugin.settings.autoDatePrefix) {
+      originalNewFileCallback == null ? void 0 : originalNewFileCallback();
+      return;
+    }
+    void createDatedNote(plugin);
+  };
+}
+function restoreNewFileCommand(app) {
+  const cmd = app.commands.commands["file-explorer:new-file"];
+  if (cmd && originalNewFileCallback) {
+    cmd.callback = originalNewFileCallback;
+    originalNewFileCallback = void 0;
+  }
+}
+var pendingCreates = /* @__PURE__ */ new Set();
 function installNewFilePrefixer(plugin) {
-  const pendingCreates = /* @__PURE__ */ new Set();
+  patchNewFileCommand(plugin);
+  plugin.register(() => restoreNewFileCommand(plugin.app));
   plugin.registerEvent(
-    plugin.app.vault.on("create", (abstractFile) => {
-      var _a, _b, _c;
+    plugin.app.vault.on("create", async (abstractFile) => {
       if (!plugin.settings.autoDatePrefix) return;
-      if (!(abstractFile instanceof import_obsidian6.TFile)) return;
+      if (!(abstractFile instanceof import_obsidian7.TFile)) return;
       if (abstractFile.extension !== "md") return;
       if (DATE_PREFIX_RE.test(abstractFile.basename)) return;
-      if (abstractFile.basename.startsWith("_")) return;
-      const excludedFolders = new Set(
-        (_a = plugin.settings.autoDatePrefixExcludeFolders) != null ? _a : ["scratch"]
-      );
-      const parentName = (_c = (_b = abstractFile.parent) == null ? void 0 : _b.name) != null ? _c : "";
-      if (excludedFolders.has(parentName)) return;
+      if (shouldSkipNewNoteAutomation(plugin, abstractFile)) return;
+      if (!UNTITLED_BASENAME_RE.test(abstractFile.basename)) return;
       pendingCreates.add(abstractFile.path);
       setTimeout(() => pendingCreates.delete(abstractFile.path), 1e4);
+      const renamed = await applyDatePrefix(plugin, abstractFile);
+      if (renamed) {
+        pendingCreates.delete(abstractFile.path);
+        pendingCreates.add(renamed.path);
+        setTimeout(() => pendingCreates.delete(renamed.path), 1e4);
+      }
     })
   );
   plugin.registerEvent(
@@ -803,11 +1143,63 @@ function installNewFilePrefixer(plugin) {
       if (!file) return;
       if (!pendingCreates.has(file.path)) return;
       pendingCreates.delete(file.path);
-      if (DATE_PREFIX_RE.test(file.basename)) return;
-      const renamed = await applyDatePrefix(plugin, file);
-      if (renamed) {
-        focusInlineTitleAfterPrefix(plugin, renamed);
+      if (!DATE_PREFIX_RE.test(file.basename)) return;
+      focusInlineTitleAfterPrefix(plugin, file);
+    })
+  );
+}
+
+// src/pathhistory.ts
+var import_obsidian8 = require("obsidian");
+var PATH_HISTORY_KEY = "path-history";
+function normalizeHistory(raw) {
+  if (!Array.isArray(raw)) return [];
+  const result = [];
+  for (const item of raw) {
+    if (typeof item === "string" && item.trim()) {
+      result.push({ path: item.trim(), moved: "" });
+      continue;
+    }
+    if (!item || typeof item !== "object") continue;
+    const path = item.path;
+    if (typeof path !== "string" || !path.trim()) continue;
+    const moved = item.moved;
+    result.push({
+      path: path.trim(),
+      moved: typeof moved === "string" ? moved : ""
+    });
+  }
+  return result;
+}
+async function recordPathHistory(plugin, file, oldPath) {
+  var _a;
+  if (!plugin.settings.trackPathHistory) return;
+  if (file.extension !== "md") return;
+  if (!oldPath || oldPath === file.path) return;
+  if (oldPath.startsWith(".obsidian/")) return;
+  const maxEntries = Math.max(1, (_a = plugin.settings.pathHistoryMaxEntries) != null ? _a : 50);
+  try {
+    await plugin.app.fileManager.processFrontMatter(file, (frontmatter) => {
+      const history = normalizeHistory(frontmatter[PATH_HISTORY_KEY]);
+      if (history.some((entry) => entry.path === oldPath)) return;
+      history.push({
+        path: oldPath,
+        moved: (0, import_obsidian8.moment)().format("YYYY-MM-DD HH:mm")
+      });
+      if (history.length > maxEntries) {
+        history.splice(0, history.length - maxEntries);
       }
+      frontmatter[PATH_HISTORY_KEY] = history;
+    });
+  } catch (e) {
+    console.warn("[vault-organiser] failed to record path history:", e);
+  }
+}
+function installPathHistory(plugin) {
+  plugin.registerEvent(
+    plugin.app.vault.on("rename", (file, oldPath) => {
+      if (!(file instanceof import_obsidian8.TFile)) return;
+      void recordPathHistory(plugin, file, oldPath);
     })
   );
 }
@@ -905,10 +1297,9 @@ function installDateLabelObserver(plugin) {
 }
 
 // src/settingssearch.ts
-var import_obsidian7 = require("obsidian");
+var import_obsidian9 = require("obsidian");
 var SettingsSearch = class {
   constructor(plugin) {
-    // State
     this.resources = [];
     this.results = [];
     this.settingCache = /* @__PURE__ */ new Map();
@@ -918,11 +1309,11 @@ var SettingsSearch = class {
     this.activeSetting = null;
     this.uninstallers = [];
     this.mobileContainers = [];
+    this.nativeSearchPresent = false;
     this.plugin = plugin;
     this.appSetting = plugin.app.setting;
-    this.scope = new import_obsidian7.Scope(plugin.app.scope);
+    this.scope = new import_obsidian9.Scope(plugin.app.scope);
   }
-  // ── Lifecycle ───────────────────────────────────────────────────────────────
   install() {
     this.buildDom();
     this.buildScope();
@@ -938,36 +1329,83 @@ var SettingsSearch = class {
     (_b = this.resultsContainerEl) == null ? void 0 : _b.detach();
     this.detach();
   }
-  // ── DOM construction ─────────────────────────────────────────────────────────
   buildDom() {
     this.containerEl = createDiv(
-      "settings-search-container vertical-tab-header-group"
+      "settings-search-container tom-settings-search-container vertical-tab-header-group"
     );
-    const navItem = this.containerEl.createDiv("vertical-tab-header-group-items").createDiv("vertical-tab-nav-item settings-search-input");
+    this.containerEl.createDiv("vertical-tab-header-group-items").createDiv(
+      "vertical-tab-nav-item settings-search-input tom-settings-search-input"
+    );
     this.resultsContainerEl = createDiv(
       "settings-search-results-container vertical-tab-content"
     );
-    this.resultsContainerEl.createEl("h3", { text: "Settings search results" });
-    this.resultsEl = this.resultsContainerEl.createDiv(
-      "settings-search-results"
-    );
+    this.resultsContainerEl.createEl("h3", { text: "Tom settings search results" });
+    this.resultsEl = this.resultsContainerEl.createDiv("settings-search-results");
   }
   buildSearch() {
-    const tempSetting = new import_obsidian7.Setting(createDiv()).addSearch((s) => {
+    const tempSetting = new import_obsidian9.Setting(createDiv()).addSearch((s) => {
       this.search = s;
     });
     this.containerEl.querySelector(".vertical-tab-nav-item").append(tempSetting.controlEl);
     tempSetting.settingEl.detach();
-    this.search.setPlaceholder("Search all settings\u2026");
+    this.search.setPlaceholder("tom-search");
+    this.search.inputEl.addClass("tom-settings-search-field");
     this.search.onChange((v) => this.onChange(v));
+    this.mountSearchContainer();
+  }
+  /**
+   * When Obsidian 1.13+ native settings search is present, mount our box
+   * directly below it instead of competing at the top of the sidebar.
+   */
+  mountSearchContainer() {
+    this.containerEl.detach();
+    this.nativeSearchPresent = this.detectNativeSettingsSearch();
+    const anchor = this.findNativeSearchAnchor();
+    if (anchor) {
+      anchor.insertAdjacentElement("afterend", this.containerEl);
+      return;
+    }
     this.appSetting.tabHeadersEl.prepend(this.containerEl);
   }
-  // ── Keyboard scope ────────────────────────────────────────────────────────────
+  detectNativeSettingsSearch() {
+    const headers = this.appSetting.tabHeadersEl;
+    for (const input of Array.from(
+      headers.querySelectorAll("input")
+    )) {
+      if (this.isTomSearchInput(input)) continue;
+      if (input.closest(".search-input-container, .search-input")) return true;
+    }
+    for (const el of Array.from(
+      headers.querySelectorAll(
+        ".setting-search, .settings-search, .setting-search-container, [data-setting-search]"
+      )
+    )) {
+      if (el.closest(".tom-settings-search-container")) continue;
+      return true;
+    }
+    return false;
+  }
+  findNativeSearchAnchor() {
+    const headers = this.appSetting.tabHeadersEl;
+    for (const group of Array.from(
+      headers.querySelectorAll(".vertical-tab-header-group")
+    )) {
+      if (group.classList.contains("tom-settings-search-container")) continue;
+      if (group.querySelector("input, .search-input-container, .setting-search")) {
+        return group;
+      }
+    }
+    return null;
+  }
+  isTomSearchInput(input) {
+    return !!input.closest(".tom-settings-search-container");
+  }
   buildScope() {
     const move = (delta) => {
       var _a;
       (_a = this.activeSetting) == null ? void 0 : _a.settingEl.removeClass("is-active");
       const len = this.results.length;
+      if (!len) return;
       this.activeIndex = ((this.activeIndex + delta) % len + len) % len;
       const result = this.results[this.activeIndex];
       this.activeSetting = this.getOrBuildCachedSetting(result);
@@ -987,22 +1425,13 @@ var SettingsSearch = class {
       }
     });
   }
-  // ── Indexing ─────────────────────────────────────────────────────────────────
-  /**
-   * Index all currently registered tabs — core tabs first, then plugin tabs.
-   * Staggered with setTimeout so we don't block the UI thread at open time.
-   */
   indexAllTabs() {
-    const coreTabs = [...this.appSetting.settingTabs];
-    const pluginTabs = [...this.appSetting.pluginTabs];
-    const all = [...coreTabs, ...pluginTabs];
+    const all = [...this.appSetting.settingTabs, ...this.appSetting.pluginTabs];
     let i = 0;
     const next = () => {
       if (i >= all.length) return;
       const tab = all[i++];
-      if (!this.seen.has(tab.id)) {
-        this.indexTab(tab);
-      }
+      if (!this.seen.has(tab.id)) this.indexTab(tab);
       setTimeout(next, 0);
     };
     setTimeout(next, 0);
@@ -1021,8 +1450,7 @@ var SettingsSearch = class {
       const text = (_b = (_a = el.querySelector(".setting-item-name")) == null ? void 0 : _a.textContent) == null ? void 0 : _b.trim();
       if (!text) continue;
       const desc = (_d = (_c = el.querySelector(".setting-item-description")) == null ? void 0 : _c.innerHTML) != null ? _d : "";
-      const resource = { tab: tab.id, name: tab.name, text, desc };
-      this.resources.push(resource);
+      this.resources.push({ tab: tab.id, name: tab.name, text, desc });
     }
     this.seen.add(tab.id);
     if (((_e = this.appSetting.activeTab) == null ? void 0 : _e.id) !== tab.id) {
@@ -1037,7 +1465,6 @@ var SettingsSearch = class {
     this.resources = this.resources.filter((r) => r.tab !== tabId);
     this.seen.delete(tabId);
   }
-  // ── Monkey-patches ────────────────────────────────────────────────────────────
   patchSettings() {
     const self = this;
     const setting = this.appSetting;
@@ -1046,11 +1473,14 @@ var SettingsSearch = class {
         onOpen(next) {
           return function() {
             next.call(this);
-            if (!import_obsidian7.Platform.isMobile) {
+            self.mountSearchContainer();
+            if (!import_obsidian9.Platform.isMobile) {
               for (const tab of self.appSetting.pluginTabs) {
                 if (!self.seen.has(tab.id)) self.indexTab(tab);
               }
-              self.search.inputEl.focus();
+              if (!self.nativeSearchPresent) {
+                self.search.inputEl.focus();
+              }
             }
           };
         }
@@ -1061,9 +1491,7 @@ var SettingsSearch = class {
         addSettingTab(next) {
           return function(tab) {
             next.call(this, tab);
-            if ((tab == null ? void 0 : tab.id) && !self.seen.has(tab.id)) {
-              self.indexTab(tab);
-            }
+            if ((tab == null ? void 0 : tab.id) && !self.seen.has(tab.id)) self.indexTab(tab);
           };
         }
       })
@@ -1096,14 +1524,13 @@ var SettingsSearch = class {
         },
         onClose(next) {
           return function() {
-            if (import_obsidian7.Platform.isMobile) self.detach();
+            if (import_obsidian9.Platform.isMobile) self.detach();
             next.call(this);
           };
         }
       })
     );
   }
-  // ── Search & results ─────────────────────────────────────────────────────────
   onChange(value) {
     var _a;
     if (!value) {
@@ -1120,7 +1547,7 @@ var SettingsSearch = class {
         this.activeSetting.settingEl.removeClass("is-active");
         this.activeSetting = null;
       }
-      if (!import_obsidian7.Platform.isMobile) {
+      if (!import_obsidian9.Platform.isMobile) {
         (_a = this.appSetting.activeTab) == null ? void 0 : _a.navEl.removeClass("is-active");
         this.appSetting.tabContentContainer.empty();
         this.appSetting.tabContentContainer.append(this.resultsContainerEl);
@@ -1143,7 +1570,7 @@ var SettingsSearch = class {
     const normal = [];
     const hotkeys = [];
     for (const resource of this.resources) {
-      const hit = (_a = (0, import_obsidian7.prepareSimpleSearch)(input)(resource.text)) != null ? _a : (0, import_obsidian7.prepareSimpleSearch)(input)(resource.desc);
+      const hit = (_a = (0, import_obsidian9.prepareSimpleSearch)(input)(resource.text)) != null ? _a : (0, import_obsidian9.prepareSimpleSearch)(input)(resource.desc);
       if (hit) {
         (resource.tab === "hotkeys" ? hotkeys : normal).push(resource);
       }
@@ -1163,10 +1590,8 @@ var SettingsSearch = class {
       groups.get(r.tab).items.push(r);
     }
     for (const [, group] of groups) {
-      const groupEl = this.resultsEl.createDiv(
-        "settings-search-result-group"
-      );
-      new import_obsidian7.Setting(groupEl).setHeading().setName(group.name);
+      const groupEl = this.resultsEl.createDiv("settings-search-result-group");
+      new import_obsidian9.Setting(groupEl).setHeading().setName(group.name);
       for (const resource of group.items) {
         groupEl.append(this.getOrBuildCachedSetting(resource).settingEl);
       }
@@ -1174,7 +1599,7 @@ var SettingsSearch = class {
   }
   getOrBuildCachedSetting(resource) {
     if (!this.settingCache.has(resource)) {
-      const setting = new import_obsidian7.Setting(createDiv()).setName(resource.text).setDesc(
+      const setting = new import_obsidian9.Setting(createDiv()).setName(resource.text).setDesc(
         createFragment((f) => {
           var _a;
           return f.createDiv().innerHTML = (_a = resource.desc) != null ? _a : "";
@@ -1187,7 +1612,6 @@ var SettingsSearch = class {
     }
     return this.settingCache.get(resource);
   }
-  // ── Navigation ────────────────────────────────────────────────────────────────
   jumpToResult(result) {
     var _a;
     this.search.setValue("");
@@ -1196,7 +1620,7 @@ var SettingsSearch = class {
     this.detach();
     const tab = (_a = this.appSetting.settingTabs.find((t) => t.id === result.tab)) != null ? _a : this.appSetting.pluginTabs.find((t) => t.id === result.tab);
     if (!tab) {
-      new import_obsidian7.Notice("Vault Organiser: could not find settings tab.");
+      new import_obsidian9.Notice("Vault Organiser: could not find settings tab.");
       return;
     }
     this.appSetting.openTabById(tab.id);
@@ -1227,9 +1651,8 @@ var SettingsSearch = class {
       }
     }, 50);
   }
-  // ── Helpers ───────────────────────────────────────────────────────────────────
   detach() {
-    if (import_obsidian7.Platform.isDesktop) {
+    if (import_obsidian9.Platform.isDesktop) {
       if (this.searchAppended && this.appSetting.lastTabId) {
         this.appSetting.openTabById(this.appSetting.lastTabId);
       }
@@ -1251,7 +1674,7 @@ var SettingsSearch = class {
 };
 
 // src/fileicons.ts
-var import_obsidian8 = require("obsidian");
+var import_obsidian10 = require("obsidian");
 
 // src/fileicons-map.ts
 var EXT_ICONS = {
@@ -7180,7 +7603,7 @@ function applyFileIcons(plugin, fileExplorerLeaf) {
   )) {
     const path = (_b = titleEl.getAttribute("data-path")) != null ? _b : "";
     const file = plugin.app.vault.getAbstractFileByPath(path);
-    if (!(file instanceof import_obsidian8.TFile)) continue;
+    if (!(file instanceof import_obsidian10.TFile)) continue;
     titleEl.removeAttribute("data-vo-fi-font");
     titleEl.style.removeProperty("--vo-fi-color");
     titleEl.style.removeProperty("--vo-fi-char");
@@ -7246,7 +7669,7 @@ function removeFileIcons(fileExplorerLeaf) {
 }
 
 // src/main.ts
-var VaultOrganiserPlugin = class extends import_obsidian9.Plugin {
+var VaultOrganiserPlugin = class extends import_obsidian11.Plugin {
   constructor() {
     super(...arguments);
     this.settings = DEFAULT_SETTINGS;
@@ -7271,9 +7694,11 @@ var VaultOrganiserPlugin = class extends import_obsidian9.Plugin {
       this.fileIconCleanup = installFileIconObserver(this);
     }
     installNewFilePrefixer(this);
+    installNoteTemplate(this);
+    installPathHistory(this);
     this.dateLabelCleanup = installDateLabelObserver(this);
     installPathBar(this);
-    const debouncedIconRefresh = (0, import_obsidian9.debounce)(() => this.requestIconRefresh(), 300, true);
+    const debouncedIconRefresh = (0, import_obsidian11.debounce)(() => this.requestIconRefresh(), 300, true);
     this.registerEvent(this.app.vault.on("create", debouncedIconRefresh));
     this.registerEvent(this.app.vault.on("delete", debouncedIconRefresh));
     this.registerEvent(this.app.vault.on("rename", debouncedIconRefresh));
@@ -7374,7 +7799,7 @@ var VaultOrganiserPlugin = class extends import_obsidian9.Plugin {
     if (!((_a = file.parent) == null ? void 0 : _a.isRoot())) return;
     const rootConfig = (_b = this.settings.sort["/"]) != null ? _b : {};
     const belowDivider = (_c = rootConfig.belowDivider) != null ? _c : [];
-    const itemName = file instanceof import_obsidian9.TFolder ? file.name : (_d = file.basename) != null ? _d : file.name;
+    const itemName = file instanceof import_obsidian11.TFolder ? file.name : (_d = file.basename) != null ? _d : file.name;
     const isBelow = belowDivider.includes(file.name) || belowDivider.includes(itemName);
     if (!isBelow) {
       menu.addItem(

@@ -5,8 +5,8 @@ set -e
 export PATH="/opt/homebrew/bin:$PATH"
 PLUGIN_SRC="/Users/tom/src/github/obsidian-plugin-vault-organiser"
 DESTINATIONS=(
+  "/Users/tom/notes/.obsidian/plugins/vault-organiser"
   "/Users/tom/notes/notes/.obsidian/plugins/vault-organiser"
-  "/Users/tom/notes/plugin-development/.obsidian/plugins/vault-organiser"
 )
 
 cd "$PLUGIN_SRC"

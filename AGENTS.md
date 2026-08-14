@@ -12,17 +12,42 @@ A custom Obsidian plugin that replaces `obsidian-custom-sort` and `Iconic`. Sour
 | `src/types.ts` | Shared interfaces (`PluginSettings`, `IVaultOrganiserPlugin`, `FolderSortConfig`, `FolderIconConfig`) and `DEFAULT_SETTINGS` |
 | `src/sort.ts` | Sorting logic — returns `SortResult { items, dividerBeforePaths }` with only real `TAbstractFile` instances |
 | `src/icons.ts` | DOM manipulation: folder icons (Lucide via `setIcon`) and divider sticky wrapper |
-| `src/settings.ts` | Settings tab UI |
+| `src/settings.ts` | Settings tab UI and declarative settings definitions |
 | `src/focus.ts` | "Focus existing tab" — monkey-patches `workspace.openLinkText` |
 | `src/newfile.ts` | Auto date-prefix on new notes + inline-title focus + selection |
+| `src/notetemplate.ts` | Apply `templates/note.md` to new empty notes (replaced Templater) |
+| `src/pathhistory.ts` | Append previous paths to `path-history` frontmatter on rename/move |
 | `src/datelabels.ts` | Tree date labels — strips `YYYY-MM-DD_` from display, shows coloured date tag |
 | `src/pathbar.ts` | Persistent path bar below the view header, with right-click hide/show |
+| `src/settingssearch.ts` | Tom settings search (DOM scrape; deconflicted with native 1.13 search) |
 | `styles.css` | CSS for divider sticky wrapper, date tags, path bar, file-type icons, settings UI |
 | `src/fileicons.ts` | File-type icons in the tree (vscode/file-icons font set) |
 | `src/fileicons-map.ts` | Extension-to-icon mapping table |
-| `src/settingssearch.ts` | Fuzzy search within the plugin's settings tab |
 | `deploy.sh` | Build + copy to both vault plugin dirs |
 | `esbuild.config.mjs` | ESBuild bundler config (CJS output, external obsidian) |
+
+## New note templates (replaced Templater, 2026-08)
+
+Vault Organiser applies `templates/note.md` to new empty `.md` files (`applyNoteTemplate` + `noteTemplatePath` in settings). This replaced Templater's "trigger on file creation", which Tom only used for that one template.
+
+**Consider re-enabling [Templater](https://github.com/SilentVoid13/Templater) if you need:**
+
+- Different default templates per folder (`personal/` vs `ei/` vs `cloudhaul/`)
+- Regex/filename-based template rules (e.g. auto-scaffold `*_meeting.md`)
+- Interactive prompts or suggesters at creation time
+- User scripts, system commands, or `tp.web` / dynamic JS inside templates
+
+Template syntax: `date.now("FORMAT")` in the template file (moment format tokens, via Obsidian's `moment` export). Legacy `<% tp.date.now(...) %>` is still expanded for compatibility.
+
+Skipped folders: `templates/`, plus any folder in `autoDatePrefixExcludeFolders` (default: `scratch`).
+
+## TODO / future ideas
+
+- [ ] **Project picker on new note** - "Which project?" dropdown/suggester at creation; auto-fill frontmatter and target folder/path.
+- [ ] **Template user functions** - Reusable helpers templates can call (e.g. `getOpenTickets()` pulling live task/checkbox data into a weekly review note).
+- [ ] **Web fetch in templates** - Optional `fetch()`-style helpers for external data at template apply time (quotes, APIs, etc.).
+
+**Path history** (`trackPathHistory`): on `vault.rename`, appends `{ path, moved }` entries to a `path-history` frontmatter list (max `pathHistoryMaxEntries`, default 50). Markdown only.
 
 ## Build & deploy
 
@@ -32,8 +57,8 @@ bash deploy.sh
 ```
 
 Copies `main.js`, `manifest.json`, `styles.css` to:
-- `~/notes/notes/.obsidian/plugins/vault-organiser/` (main vault — **enabled**)
-- `~/notes/plugin-development/.obsidian/plugins/vault-organiser/` (test vault — **enabled**, has `hot-reload`)
+- `~/notes/.obsidian/plugins/vault-organiser/` (main vault — **enabled**, has `hot-reload`)
+- `~/notes/notes/.obsidian/plugins/vault-organiser/` (legacy nested config — remove when `notes/.obsidian` is retired)
 
 **Always do a full Obsidian restart after changes to sort/icon logic** to avoid stale hot-reload handler accumulation. CSS-only changes are safe to pick up with Cmd+R.
 
