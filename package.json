@@ -9,7 +9,7 @@
     "test": "node --import tsx --test tests/*.test.mjs"
   },
   "dependencies": {
-    "monkey-around": "^2.3.0"
+    "monkey-around": "^3.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
