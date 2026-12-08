@@ -128,7 +128,7 @@ export default class VaultOrganiserPlugin extends Plugin {
     if (!leaf) return;
 
     const view = leaf.view as unknown as {
-      constructor: { prototype: Record<string, unknown> };
+      constructor: { prototype: { getSortedFolderItems: (folder: unknown) => unknown[] } };
       getSortedFolderItems?: unknown;
       requestSort?: () => void;
     };

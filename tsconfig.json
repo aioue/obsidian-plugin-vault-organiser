@@ -1,6 +1,5 @@
 {
   "compilerOptions": {
-    "baseUrl": ".",
     "inlineSourceMap": true,
     "inlineSources": true,
     "module": "ESNext",
@@ -9,9 +8,12 @@
     "moduleResolution": "bundler",
     "importHelpers": true,
     "isolatedModules": true,
+    // TypeScript 6+ defaults strict to true; keep the narrower checks this
+    // code was written against.
+    "strict": false,
     "strictNullChecks": true,
     "noImplicitAny": true,
-    "outDir": ".",
+    "noEmit": true,
     "rootDir": "src"
   },
   "include": ["src"]

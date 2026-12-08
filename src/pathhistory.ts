@@ -2,7 +2,8 @@
  * Append previous vault paths to frontmatter on rename/move.
  */
 
-import { moment, TFile } from "obsidian";
+import { TFile } from "obsidian";
+import { moment } from "./moment";
 import { IVaultOrganiserPlugin } from "./types";
 
 export interface PathHistoryEntry {

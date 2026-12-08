@@ -1,6 +1,6 @@
 // All shared TypeScript interfaces
 
-import type { App, EventRef, Plugin } from "obsidian";
+import type { App, Command, EventRef, Plugin } from "obsidian";
 
 /**
  * Minimal interface for the plugin instance, used by sub-modules to avoid
@@ -151,3 +151,13 @@ export const DEFAULT_SETTINGS: PluginSettings = {
   trackPathHistory: true,
   pathHistoryMaxEntries: 50,
 };
+
+// Obsidian's command registry is internal and missing from obsidian.d.ts;
+// newfile.ts wraps the file explorer's new-file commands through it.
+declare module "obsidian" {
+  interface App {
+    commands: {
+      commands: Record<string, Command>;
+    };
+  }
+}
