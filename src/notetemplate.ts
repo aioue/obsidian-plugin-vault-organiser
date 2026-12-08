@@ -6,7 +6,8 @@
  * worth re-enabling. See AGENTS.md § New note templates.
  */
 
-import { moment, TFile, TFolder } from "obsidian";
+import { TFile, TFolder } from "obsidian";
+import { moment } from "./moment";
 import { IVaultOrganiserPlugin } from "./types";
 import {
   shouldSkipFolderForNewNoteAutomation,
