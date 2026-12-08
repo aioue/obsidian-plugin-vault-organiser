@@ -13,9 +13,9 @@
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "esbuild": "^0.25.0",
+    "esbuild": "^0.28.2",
     "obsidian": "latest",
-    "tsx": "^4.20.0",
+    "tsx": "^4.23.15",
     "typescript": "^5.0.0"
   }
 }
